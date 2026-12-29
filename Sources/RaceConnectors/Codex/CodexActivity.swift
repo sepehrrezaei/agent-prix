@@ -5,8 +5,8 @@ import RaceCore
 /// https://learn.chatgpt.com/docs/hooks.md
 ///
 /// `codex exec` sends `PermissionRequest` too, although it cannot ask anyone, and
-/// nothing in the event tells the two apart. The car then shows "Needs you" for
-/// the few seconds until the next event.
+/// nothing in the event tells the two apart. If it goes on after the refusal, the
+/// car shows "Needs you" until its next command has ended.
 public struct CodexActivity: PushConnector {
     public let service = ServiceID.codex
 
