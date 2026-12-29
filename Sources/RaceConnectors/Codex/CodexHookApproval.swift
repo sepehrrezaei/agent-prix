@@ -71,8 +71,8 @@ enum CodexHookApproval {
 
     // MARK: Removing
 
-    /// The hashes of our hooks by the name of their event: as we write them now,
-    /// and as they are in the file.
+    /// The hashes of our hooks by the name of their event: as we write them now or
+    /// did before, and as they are in the file.
     static func hashes(of plan: HookPlan, command: String, and settings: JSONText) -> [String: Set<String>] {
         var hashes: [String: Set<String>] = [:]
         func add(_ event: String, _ group: JSONText) {
@@ -83,7 +83,7 @@ enum CodexHookApproval {
                 }
             }
         }
-        for event in plan.events { add(event, plan.entry(event, command: command)) }
+        for event in plan.events + plan.formerEvents { add(event, plan.entry(event, command: command)) }
         if case .object(let events)? = settings["hooks"] {
             for event in events {
                 guard let name = JSONText.scalar(event.key).text else { continue }
