@@ -23,6 +23,9 @@ struct HookPlan: Equatable, Sendable {
     var events: [String]
     /// Claude Code tells its limits only to the status line.
     var usesStatusLine = false
+    /// Events that an older version of the app used too. Their hooks and approvals
+    /// can still be there, and go with the others.
+    var formerEvents: [String] = []
 
     static let claudeCode = HookPlan(service: .claudeCode, place: .hooksKey, events: [
         "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
@@ -30,11 +33,12 @@ struct HookPlan: Equatable, Sendable {
         "SubagentStart", "SubagentStop", "Stop", "StopFailure", "Interrupt", "SessionEnd",
     ], usesStatusLine: true)
     /// Do not change these without need: Codex asks the user to approve every
-    /// changed hook again.
+    /// changed hook again. It waits for each hook, so there is none before a tool:
+    /// the car drives already, and `PostToolUse` tells that a question was answered.
     static let codex = HookPlan(service: .codex, place: .hooksKey, events: [
-        "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
+        "SessionStart", "UserPromptSubmit", "PermissionRequest", "PostToolUse",
         "SubagentStart", "SubagentStop", "Stop", "Interrupt", "SessionEnd",
-    ])
+    ], formerEvents: ["PreToolUse"])
     static let antigravity = HookPlan(service: .antigravity, place: .ownGroup, events: [
         "SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "PostInvocation", "Stop",
     ])

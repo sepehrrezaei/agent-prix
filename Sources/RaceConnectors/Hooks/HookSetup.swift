@@ -16,6 +16,8 @@ public struct HookSetup: Sendable {
         case changedStatusLine(URL)
         /// We could not add our hooks and be sure to get them out exactly again.
         case cannotGoBack(URL)
+        /// The app was started with `swift run`, without the bundle that holds the helper.
+        case helperIsMissing
         /// There is a file that is not ours where our helper has to be.
         case placeIsTaken(URL)
         /// Such as in a folder that is locked. The file stays as it was.
@@ -124,11 +126,15 @@ public struct HookSetup: Sendable {
 
     /// Takes our hooks out, and nothing else. If nothing else changed in a file
     /// since connecting, it gets back exactly the bytes it had.
-    public func remove() throws {
-        let files = filesToClean
+    public func remove() throws { try remove(from: filesToClean, wereThere: true) }
+
+    /// - Parameter wereThere: False if a backup says that there was no file before
+    ///   connecting. A file without any setting then goes as a whole.
+    private func remove(from files: [URL], wereThere: Bool) throws {
         let changes = try files.map { file in
             let old = try read(file)
-            return (file, old, try original(of: file, old.data, old.settings))
+            let new = try original(of: file, old.data, old.settings)
+            return (file, old, wereThere || !Self.isEmpty(new) ? new : nil)
         }
         for (file, old, new) in changes {
             // Now, because a link can only be followed while the file is there.
@@ -151,6 +157,37 @@ public struct HookSetup: Sendable {
         }
     }
 
+    private static func isEmpty(_ data: Data?) -> Bool { settings(in: data) == .object([]) }
+
+    public func takeOut(of file: URL) throws {
+        if files.contains(file) { return try remove(from: [file], wereThere: false) }
+        guard filesToBackUp.contains(file) else { throw Problem.cannotWrite(file) }
+        for hooksFile in files where CodexHookApproval.config(for: hooksFile) == file {
+            try removeApprovals(
+                beside: hooksFile, hooks: try read(hooksFile).settings,
+                hooksPaths: CodexHookApproval.paths(of: hooksFile))
+        }
+    }
+
+    public func alsoChanged(byTakingOutOf file: URL) -> URL? {
+        guard plan.service == .codex, files.contains(file), let hooks = try? read(file).settings else { return nil }
+        return withoutApprovals(
+            beside: file, hooks: hooks, hooksPaths: CodexHookApproval.paths(of: file))?.config
+    }
+
+    public func createdSince(_ file: URL, _ current: Data) -> CreatedSince {
+        guard files.contains(file) else {
+            let hooksFiles = files.filter { CodexHookApproval.config(for: $0) == file }
+            guard String(data: current, encoding: .utf8) != nil, !hooksFiles.isEmpty,
+                  hooksFiles.allSatisfy({ (try? read($0)) != nil }) else { return .cannotBeRead }
+            return hooksFiles.contains { alsoChanged(byTakingOutOf: $0) != nil } ? .alsoOthers : .nothingOurs
+        }
+        guard let now = Self.settings(in: current), let others = plan.removing(from: now),
+              let rest = try? original(of: file, current, now) ?? Data() else { return .cannotBeRead }
+        if others == now, !StatusLine.callsHelper(now) { return .nothingOurs }
+        return Self.isEmpty(rest) ? .onlyOurs : .alsoOthers
+    }
+
     /// Removing also takes our approvals out of the other settings of Codex.
     var filesToBackUp: [URL] {
         plan.service == .codex ? files.flatMap { [$0, CodexHookApproval.config(for: $0)] } : files
@@ -159,13 +196,17 @@ public struct HookSetup: Sendable {
     public func restore(_ data: Data, to file: URL, replacing current: Data?) throws {
         guard filesToBackUp.contains(file) else { throw Problem.cannotWrite(file) }
         // The backup can be from a time with our hooks, and these need the helper.
-        if let settings = Self.settings(in: data), let others = plan.removing(from: settings), others != settings {
-            try link.update(to: HelperLink.bundled)
+        // A copy of the app without one leaves the link alone: it can lead to the
+        // helper of the installed app.
+        if let settings = Self.settings(in: data), let others = plan.removing(from: settings), others != settings,
+           let helper = try? HelperLink.bundledIfThere() {
+            try link.update(to: helper)
         }
         try write(data, to: file, expecting: current)
     }
 
-    public func effect(ofRestoring data: Data, to file: URL, replacing current: Data?) -> RestoreEffect? {
+    public func effect(ofRestoring data: Data?, to file: URL, replacing current: Data?) -> RestoreEffect? {
+        let data = data ?? Data()
         guard files.contains(file) else { return takesApproval(data, file, current) ? .takesApproval : nil }
         guard let current, let now = Self.settings(in: current), plan.isComplete(in: now, command: command) else {
             return nil

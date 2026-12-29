@@ -21,7 +21,7 @@ extension HookSetup: ServiceSetup {
         return SetupRemark(words, stopsNews: true)
     }
 
-    public func connect() throws { try connect(helper: HelperLink.bundled) }
+    public func connect() throws { try connect(helper: HelperLink.bundledIfThere()) }
 
     public func backupItems() throws -> [BackupItem] {
         try filesToBackUp.map { BackupItem(service: service, file: $0, data: try data(of: $0)) }
@@ -89,6 +89,9 @@ extension HookSetup.Problem: LocalizedError {
         case .cannotWrite(let file):
             "Cannot change \(file.pathForPeople), so it stays as it was. Check that the file and its folder "
                 + "are not locked, and try again."
+        case .helperIsMissing:
+            "This copy of the app has no helper, so agents could not reach it, and nothing was changed. "
+                + "Install the app first, and connect your agents there."
         case .placeIsTaken(let file):
             "\(file.pathForPeople) is not from this app, so nothing was changed. Move it away and try again."
         }

@@ -29,10 +29,11 @@ import Testing
             in: content([
                 item(.codex, hooks, "old"), item(.codex, hooks, "twice"), item(.codex, config, "old"),
                 item(.codex, other, "bad"), item(.claudeCode, hooks, "bad"),
-            ]), known: known)
+            ]), known: known) { _ in .onlyOurs }
         #expect(items.map(\.state) == [.differs, .missingNow, .unknownPlace])
         #expect(items.map(\.canRestore) == [true, true, false])
-        let same = RestoreItem.items(in: content([item(.codex, hooks, "own"), item(.codex, config, nil)]), known: known)
+        let same = RestoreItem.items(
+            in: content([item(.codex, hooks, "own"), item(.codex, config, nil)]), known: known) { _ in .onlyOurs }
         #expect(same.map(\.state) == [.same, .notInBackup] && !same.contains(where: \.canRestore))
     }
 
@@ -58,6 +59,76 @@ import Testing
         #expect(model.newBackup == place && model.items.isEmpty)
         // It is the state of the file that came back.
         #expect(setup.rows.first?.connectionWords == "Not connected")
+    }
+
+    /// A person could once restore only the other file, and our hooks stayed.
+    @Test func aFileThatWasNotThereCanBeTakenBackToo() async throws {
+        let codex = codex()
+        let backup = FakeBackup(content: content([item(.codex, hooks, nil), item(.codex, config, "old")]))
+        let setup = SetupModel(setups: [codex], backup: backup)
+        await setup.look()
+        let model = setup.makeRestore()
+        await model.open(place, password: "password")
+        let created = try #require(model.items.first)
+        #expect(created.canRestore && created.words.contains("restoring deletes the file"))
+        // Its box is empty, so the page has to say it.
+        #expect(created.warning == "This also takes your approval of these lines out of /tmp/codex/config.toml. "
+            + "After restoring, Codex is not connected. You can then connect it again.")
+        model.choose(created, true)
+        #expect(!model.replacesFiles && model.canBackUp)
+        await model.restore(withBackup: "password", at: place)
+        #expect(codex.takenOut == [hooks] && codex.restored.isEmpty)
+        // Our approvals go out of the other file, so the new backup has that one too.
+        #expect(backup.items == [item(.codex, hooks, "own"), item(.codex, config, "own")])
+        #expect(model.results.map(\.problem) == [nil] && model.results.map(\.tookOutOnly) == [true])
+        #expect(setup.rows.first.map(model.canConnectAgain) == true)
+    }
+
+    @Test func bothFilesOfCodexGoBackInOneStep() async {
+        let codex = codex()
+        let backup = FakeBackup(content: content([item(.codex, hooks, nil), item(.codex, config, "old")]))
+        let model = SetupModel(setups: [codex], backup: backup).makeRestore()
+        await model.open(place, password: "password")
+        for item in model.items { model.choose(item, true) }
+        #expect(model.replacesFiles)
+        await model.restoreWithoutBackup()
+        #expect(model.results.map(\.problem) == [nil, nil] && model.results.map(\.file) == [hooks, config])
+        #expect(codex.restored == [config: Data("old".utf8)] && codex.takenOut == [hooks])
+    }
+
+    /// Such as when the user built our status line into a command of their own.
+    @Test func aPartThatIsOutIsNeverCalledNothing() async throws {
+        for isPartlyOut in [true, false] {
+            let claude = FakeSetup(.claudeCode, .connected, fails: !isPartlyOut, failsLate: isPartlyOut)
+            let backup = FakeBackup(content: content([item(.claudeCode, claude.files[0], nil)]))
+            let setup = SetupModel(setups: [claude], backup: backup)
+            await setup.look()
+            let model = setup.makeRestore()
+            await model.open(place, password: "password")
+            model.choose(model.items[0], true)
+            await model.restoreWithoutBackup()
+            #expect(model.ending == (isPartlyOut ? "Not everything was taken out" : "Nothing was restored"))
+            #expect(model.hasChangedFiles == isPartlyOut && !model.hasCopies)
+            #expect(model.results.map { $0.words.hasPrefix("Only a part") } == [isPartlyOut])
+            #expect(setup.rows.first?.connectionWords == (isPartlyOut ? "Not connected" : "Connected"))
+            if isPartlyOut {
+                try await saveWindowPicture(of: RestoreSheet(model: model, setup: setup), named: "restore-part")
+            }
+        }
+    }
+
+    @Test func saysWhatHappensToAFileThatWasNotThere() async throws {
+        for (created, words, canRestore) in [
+            (CreatedSince.alsoOthers, "takes out only what Agent Prix added", true),
+            (.nothingOurs, "stays as it is", false), (.cannotBeRead, "cannot tell what it added", false),
+        ] {
+            let codex = FakeSetup(.codex, .connected, files: [hooks.path(), config.path()], created: created)
+            let backup = FakeBackup(content: content([item(.codex, hooks, nil), item(.codex, config, "own")]))
+            let model = SetupModel(setups: [codex], backup: backup).makeRestore()
+            await model.open(place, password: "password")
+            #expect(model.items[0].words.contains(words) && model.items[0].canRestore == canRestore)
+            #expect((model.reasonForNothing == nil) == canRestore)
+        }
     }
 
     @Test func saysThatTheRestoreTakesTheConnectionOut() async throws {
@@ -120,7 +191,7 @@ import Testing
         let other = URL(filePath: "/tmp/other.json")
         for (items, words) in [
             ([item(.codex, hooks, "own"), item(.codex, config, "own")], "already the same"),
-            ([item(.codex, hooks, nil), item(.codex, config, "own")], "Remove connections"),
+            ([item(.codex, hooks, "own"), item(.codex, config, nil)], "nothing that this app added"),
             ([item(.codex, other, "own"), item(.codex, config, "own")], "can’t restore"),
         ] {
             let setup = SetupModel(setups: [codex], backup: FakeBackup(content: content(items)))
@@ -172,9 +243,10 @@ import Testing
     @Test func saysWhenTheSavedFileMayBeDamaged() {
         let known = [item(.codex, hooks, "now"), item(.codex, config, "now")]
         let items = RestoreItem.items(
-            in: content([item(.codex, hooks, "{ broken"), item(.codex, config, "a = 1")]), known: known)
+            in: content([item(.codex, hooks, "{ broken"), item(.codex, config, "a = 1")]), known: known
+        ) { _ in .cannotBeRead }
         #expect(items.map(\.looksDamaged) == [true, false] && items.map(\.canRestore) == [true, true])
-        let good = RestoreItem.items(in: content([item(.codex, hooks, "{}")]), known: known)
+        let good = RestoreItem.items(in: content([item(.codex, hooks, "{}")]), known: known) { _ in .cannotBeRead }
         #expect(good.map(\.looksDamaged) == [false])
     }
 
@@ -231,7 +303,7 @@ import Testing
         let backup = FakeBackup(content: content(
             [
                 item(.claudeCode, claude.files[0], "old"), item(.codex, hooks, "old"), item(.codex, config, nil),
-                item(.antigravity, antigravity.files[0], "old"),
+                item(.antigravity, antigravity.files[0], nil),
                 item(.claudeCode, URL(filePath: "/tmp/other/settings.json"), "old"),
             ], isFromHere: false))
         let setup = SetupModel(setups: [claude, codex, antigravity], backup: backup)

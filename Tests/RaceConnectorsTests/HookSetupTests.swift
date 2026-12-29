@@ -612,6 +612,36 @@ import Testing
         #expect(try Data(contentsOf: file) == written)
     }
 
+    /// As when the app was started with `swift run`.
+    @Test func anAppWithoutItsHelperConnectsNothing() throws {
+        #expect(try HelperLink.bundledIfThere(helper) == helper)
+        #expect(throws: HookSetup.Problem.helperIsMissing) {
+            try HelperLink.bundledIfThere(self.home.appending(path: "Contents/Helpers/agent-prix-helper"))
+        }
+        // The tests have no helper beside them either.
+        try write(Self.settings, ".claude/settings.json")
+        let setup = try setup(.claudeCode)
+        #expect(throws: HookSetup.Problem.helperIsMissing) { try setup.connect() }
+        #expect(throws: HookSetup.Problem.helperIsMissing) { try setup.checkByHand(nil) }
+        #expect(text(".claude/settings.json") == Self.settings)
+        #expect(!files.fileExists(atPath: home.appending(path: ".agent-prix").path()))
+    }
+
+    /// The tests have no helper beside them, like an app started with `swift run`.
+    @Test func aRestoreWithoutOurHelperLeavesTheLinkAlone() throws {
+        let path = ".claude/settings.json"
+        try write(Self.settings, path)
+        let setup = try setup(.claudeCode), file = setup.files[0]
+        try setup.connect(helper: helper)
+        let connected = try Data(contentsOf: file)
+        try setup.remove()
+        try setup.restore(connected, to: file, replacing: Data(Self.settings.utf8))
+        #expect(try Data(contentsOf: file) == connected)
+        let link = HelperLink(folder: home.appending(path: ".agent-prix")).link.path()
+        #expect(try files.destinationOfSymbolicLink(atPath: link) == helper.path())
+        #expect(setup.status == .connected)
+    }
+
     @Test func aProgramInThePlaceOfOurHelperStays() throws {
         try write("sentinel", ".agent-prix/bin/agent-prix-helper")
         try write(Self.settings, ".claude/settings.json")
@@ -812,7 +842,7 @@ import Testing
         try write(own, ".codex/hooks.json")
         try setup(.codex).connect(helper: helper)
         let ours = try ourHashes()
-        #expect(ours.count == HookPlan.codex.events.count)
+        #expect(ours.count == HookPlan.codex.events.count + HookPlan.codex.formerEvents.count)
         let stop = try #require(ours["stop"])
         let others = "model = \"x\"  # mine\n\n" + approval("stop", "sha256:other")
         let tables = ours.sorted { $0.key < $1.key }.map { event, hash in
@@ -827,6 +857,38 @@ import Testing
         try write(others + "\n" + approval("stop", at: 1, stop), ".codex/config.toml")
         try setup(.codex).remove()
         #expect(text(".codex/config.toml") == others)
+    }
+
+    /// Older versions had a hook before each tool too.
+    @Test func theHookThatCodexNoLongerNeedsGoesToo() throws {
+        let own = "model = 1\n"
+        try write(own, ".codex/config.toml")
+        let now = try setup(.codex), file = now.files[0]
+        var oldPlan = HookPlan.codex
+        oldPlan.events.insert("PreToolUse", at: 2)
+        let before = HookSetup(
+            plan: oldPlan, files: now.files, link: now.link,
+            notes: home.appending(path: "notes"), backups: home.appending(path: "backups"))
+        let hashes = CodexHookApproval.hashes(of: oldPlan, command: now.command, and: .object([]))
+        #expect(hashes.count == HookPlan.codex.events.count + 1)
+        let approvals = hashes.compactMapValues(\.first).map { approval($0.key, $0.value) }.joined(separator: "\n")
+        for way in ["remove", "restore", "only the approvals are left"] {
+            try before.connect(helper: helper)
+            try write(own + "\n" + approvals, ".codex/config.toml")
+            #expect(try json(".codex/hooks.json")["hooks"]?["PreToolUse"] != nil)
+            // It works as before, so nobody has to connect again.
+            #expect(now.status == .connected)
+            #expect(try now.createdSince(file, Data(contentsOf: file)) == .onlyOurs)
+            switch way {
+            case "remove": try now.remove()
+            case "restore": try now.takeOut(of: file)
+            default:
+                try files.removeItem(at: file)
+                try now.remove()
+            }
+            #expect(text(".codex/hooks.json") == nil && text(".codex/config.toml") == own, "\(way)")
+            #expect(!now.canRemove, "\(way)")
+        }
     }
 
     /// Whatever is not surely ours stays, to the byte.
@@ -908,6 +970,119 @@ import Testing
         try setup.connect(helper: helper)
         try setup.remove()
         #expect(text(path) == Self.settings)
+    }
+
+    /// The backup says that there was no file.
+    @Test(arguments: places)
+    func takesBackAFileThatWasNotThere(service: ServiceID, path: String) throws {
+        try makeUsed()
+        let setup = try setup(service), file = setup.files[0]
+        #expect(try setup.backupItems().first?.data == nil)
+        try setup.connect(helper: helper)
+        let connected = try Data(contentsOf: file)
+        #expect(setup.createdSince(file, connected) == .onlyOurs)
+        #expect(setup.effect(ofRestoring: nil, to: file, replacing: connected) == .isFromBeforeConnecting)
+        try setup.takeOut(of: file)
+        #expect(text(path) == nil && setup.status == .notConnected && !setup.canRemove)
+
+        // Also when nothing is known about the file, as after connecting by hand.
+        try connected.write(to: file)
+        try? files.removeItem(at: home.appending(path: "notes"))
+        #expect(setup.createdSince(file, connected) == .onlyOurs)
+        try setup.takeOut(of: file)
+        #expect(text(path) == nil)
+    }
+
+    @Test(arguments: places)
+    func whatOthersAddedToANewFileStays(service: ServiceID, path: String) throws {
+        try makeUsed()
+        let setup = try setup(service), file = setup.files[0]
+        try setup.connect(helper: helper)
+        var settings = try json(path)
+        settings["mine"] = .string("stays")
+        try settings.data.write(to: file)
+        #expect(setup.createdSince(file, settings.data) == .alsoOthers)
+        try setup.takeOut(of: file)
+        var mine = JSONText.object([])
+        mine["mine"] = .string("stays")
+        #expect(try json(path) == mine)
+
+        // Now nothing in it is ours, and one that is damaged stays as it is.
+        let rest = try Data(contentsOf: file)
+        #expect(setup.createdSince(file, rest) == .nothingOurs)
+        try write("{ broken", path)
+        #expect(setup.createdSince(file, Data("{ broken".utf8)) == .cannotBeRead)
+        #expect(throws: HookSetup.Problem.unreadable(file)) { try setup.takeOut(of: file) }
+        #expect(text(path) == "{ broken")
+    }
+
+    /// Both fail after a first part is out, and the page then has to say so.
+    @Test func aPartCanBeOutBeforeItFails() throws {
+        let path = ".claude/settings.json"
+        try makeUsed()
+        let claude = try setup(.claudeCode)
+        try claude.connect(helper: helper)
+        var changed = try json(path)
+        var line = try #require(changed["statusLine"])
+        line["command"] = .string(try #require(line["command"]?.text) + " ; echo custom")
+        changed["statusLine"] = line
+        try changed.data.write(to: claude.files[0])
+        var before = try claude.backupItems()
+        #expect(claude.createdSince(claude.files[0], changed.data) == .alsoOthers)
+        #expect(throws: HookSetup.Problem.changedStatusLine(claude.files[0])) {
+            try claude.takeOut(of: claude.files[0])
+        }
+        #expect(try claude.backupItems() != before && json(path)["hooks"] == nil && json(path)["statusLine"] == line)
+
+        let codex = try setup(.codex), hooks = codex.files[0]
+        try codex.connect(helper: helper)
+        try write(try ourHashes().map { approval($0.key, $0.value) }.joined(separator: "\n"), "locked/config.toml")
+        try files.createSymbolicLink(
+            atPath: home.appending(path: ".codex/config.toml").path(), withDestinationPath: "../locked/config.toml")
+        let locked = home.appending(path: "locked").path()
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked) }
+        before = try codex.backupItems()
+        #expect(codex.alsoChanged(byTakingOutOf: hooks) == CodexHookApproval.config(for: hooks))
+        #expect(throws: (any Error).self) { try codex.takeOut(of: hooks) }
+        #expect(try codex.backupItems() != before && text(".codex/hooks.json") == nil)
+    }
+
+    /// Codex had settings, but no hooks. Both files go back, in this order.
+    @Test func codexGoesBackToHowItWas() throws {
+        let own = "model = 1\n"
+        try write(own, ".codex/config.toml")
+        let setup = try setup(.codex), file = setup.files[0], config = CodexHookApproval.config(for: setup.files[0])
+        try setup.connect(helper: helper)
+        let hooks = try #require(text(".codex/hooks.json"))
+        let approvals = try ourHashes().map { approval($0.key, $0.value) }.joined(separator: "\n")
+        for alsoConfig in [true, false] {
+            try write(hooks, ".codex/hooks.json")
+            try write(own + "\n" + approvals, ".codex/config.toml")
+            #expect(setup.status == .connected)
+            if alsoConfig {
+                try setup.restore(Data(own.utf8), to: config, replacing: Data((own + "\n" + approvals).utf8))
+            }
+            try setup.takeOut(of: file)
+            #expect(text(".codex/hooks.json") == nil && text(".codex/config.toml") == own)
+            #expect(!setup.canRemove)
+        }
+        // The settings can be the new ones too. They are of the user, so they stay.
+        try write(hooks, ".codex/hooks.json")
+        let current = Data((own + "\n" + approvals).utf8)
+        try current.write(to: config)
+        #expect(setup.createdSince(config, current) == .alsoOthers)
+        #expect(setup.effect(ofRestoring: nil, to: config, replacing: current) == .takesApproval)
+        try setup.takeOut(of: config)
+        #expect(text(".codex/config.toml") == own && text(".codex/hooks.json") == hooks)
+        #expect(setup.createdSince(config, Data(own.utf8)) == .nothingOurs)
+        #expect(setup.alsoChanged(byTakingOutOf: file) == nil)
+        // Then nobody can tell whether an approval is ours.
+        #expect(setup.createdSince(config, Data([0xFF, 0xFE])) == .cannotBeRead)
+        try write("{ broken", ".codex/hooks.json")
+        #expect(setup.createdSince(config, Data(own.utf8)) == .cannotBeRead)
+        let other = home.appending(path: "other.json")
+        #expect(throws: HookSetup.Problem.cannotWrite(other)) { try setup.takeOut(of: other) }
     }
 
     @Test(arguments: places)

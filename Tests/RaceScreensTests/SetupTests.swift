@@ -26,8 +26,11 @@ final class FakeSetup: ServiceSetup {
         _ service: ServiceID, _ status: SetupStatus, places: Set<SetupPlace> = [.terminal],
         afterwards: SetupStatus = .connected, fails: Bool = false,
         files: [String] = ["/tmp/settings.json"], hasOldCopies: Bool = false,
-        isWrongByHand: Bool = false, remark: SetupRemark? = nil, firstWait: Duration = .zero
+        isWrongByHand: Bool = false, remark: SetupRemark? = nil, firstWait: Duration = .zero,
+        created: CreatedSince = .onlyOurs, failsLate: Bool = false
     ) {
+        self.failsLate = failsLate
+        self.created = created
         self.service = service
         self.remark = remark
         wait = OSAllocatedUnfairLock(initialState: firstWait)
@@ -61,7 +64,7 @@ final class FakeSetup: ServiceSetup {
             addedLines: ["  \"hooks\": {", "    \"Stop\": []", "  }"])]
     }
     func backupItems() throws -> [BackupItem] {
-        files.map { BackupItem(service: service, file: $0, data: Data("own".utf8)) }
+        files.map { BackupItem(service: service, file: $0, data: takenOut.contains($0) ? nil : Data("own".utf8)) }
     }
     var oldCopies: [BackupItem] {
         let hasThem = copies.withLock { $0 }
@@ -94,12 +97,30 @@ final class FakeSetup: ServiceSetup {
     var restored: [URL: Data] { written.withLock { $0 } }
     /// The state is then that of the file that came back.
     func restore(_ data: Data, to file: URL, replacing current: Data?) throws {
-        if fails { throw Failed() }
+        // Taking our lines out of one file can change the other one, as in Codex.
+        if fails || !takenOut.isEmpty { throw Failed() }
         written.withLock { $0[file] = data }
         state.withLock { $0.status = .notConnected }
     }
+    private let cleaned = OSAllocatedUnfairLock<[URL]>(initialState: [])
+    var takenOut: [URL] { cleaned.withLock { $0 } }
+    /// The first part of `takeOut` works, and then it fails.
+    private let failsLate: Bool
+    func alsoChanged(byTakingOutOf file: URL) -> URL? { file == files.first && files.count > 1 ? files[1] : nil }
+    func takeOut(of file: URL) throws {
+        if fails { throw Failed() }
+        if failsLate {
+            cleaned.withLock { $0.append(file) }
+            state.withLock { $0.status = .notConnected }
+            throw Failed()
+        }
+        cleaned.withLock { $0.append(file) }
+        state.withLock { $0.status = .notConnected }
+    }
+    let created: CreatedSince
+    func createdSince(_ file: URL, _ current: Data) -> CreatedSince { file == files.first ? created : .nothingOurs }
     /// Only its first file holds the connection.
-    func effect(ofRestoring data: Data, to file: URL, replacing current: Data?) -> RestoreEffect? {
+    func effect(ofRestoring data: Data?, to file: URL, replacing current: Data?) -> RestoreEffect? {
         guard status == .connected, file == files.first else { return nil }
         return data == Data("{ broken".utf8) ? .cannotBeRead : .isFromBeforeConnecting
     }

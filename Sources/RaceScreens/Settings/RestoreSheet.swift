@@ -139,9 +139,11 @@ struct RestoreSheet: View {
         } else if model.chosen.isEmpty {
             note("Choose only the file with the problem.")
         } else {
-            Text("Each chosen file is replaced as a whole. Everything that you or the agent changed in it later is "
-                + "lost.")
-                .fixedSize(horizontal: false, vertical: true)
+            if model.replacesFiles {
+                Text("Each chosen file that is in the backup is replaced as a whole. Everything that you or the agent "
+                    + "changed in it later is lost.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("Quit first, or the agent can write its settings back").font(look.type.strong)
             ForEach(model.agents, id: \.self) { agent in
                 Text(agent.wordsToQuit).fixedSize(horizontal: false, vertical: true)
@@ -201,13 +203,11 @@ struct RestoreSheet: View {
     private var lost: [SetupModel.Row] { model.isBusy ? [] : setup.rows.filter { model.canConnectAgain($0) } }
 
     @ViewBuilder private var ending: some View {
-        let failed = model.results.count(where: { $0.problem != nil })
-        heading(failed == 0 ? "Restored" : failed == model.results.count ? "Nothing was restored"
-            : "Not every file was restored")
+        heading(model.ending)
         ForEach(model.results) { result in
             VStack(alignment: .leading, spacing: 1) {
                 name(result.service, result.file)
-                note(result.problem ?? "Restored")
+                note(result.words)
             }
             .accessibilityElement(children: .combine)
         }
@@ -216,7 +216,7 @@ struct RestoreSheet: View {
                 + "We don’t keep its password.")
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if failed < model.results.count {
+        if model.hasChangedFiles {
             Text("The connections now").font(look.type.strong)
             if model.isBusy {
                 Text("Looking…")
@@ -227,8 +227,8 @@ struct RestoreSheet: View {
                 }
             }
             if !lost.isEmpty {
-                Text("Your restored files are as they were in the backup. To see the cars of an agent that is not "
-                    + "connected, choose “Connect again…”.")
+                Text((model.hasCopies ? "Your restored files are as they were in the backup. " : "")
+                    + "To see the cars of an agent that is not connected, choose “Connect again…”.")
                     .fixedSize(horizontal: false, vertical: true)
             }
             note("You can start your agents again. The backup that you opened is closed, and still where it was.")

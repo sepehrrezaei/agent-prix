@@ -347,6 +347,27 @@ extension PanelsOneAtATime {
         #expect(movingLayers(panel.contentView?.layer) == count)
     }
 
+    /// The Mac keeps this switch, so it would outlive the demo.
+    @Test(arguments: [false, true])
+    func onlyADemoHidesOpenAtLogin(isDemo: Bool) async throws {
+        let app: NSObject = NSApp
+        let attribute = "AXEnhancedUserInterface", set = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        app.perform(set, with: true, with: attribute)
+        defer { app.perform(set, with: false, with: attribute) }
+        panel.open(below: icon.contentView!) { _ in
+            SettingsView(
+                settings: settings, setup: SetupModel(setups: []),
+                login: isDemo ? nil : LoginItemModel(LoginItem(status: { .off }, set: { _ in })), connect: { _ in },
+                notificationsAreOff: { false },
+                localServers: LocalServerInfo(status: { _ in nil }, isInstalled: { _ in false }), page: .general)
+        }
+        defer { panel.close() }
+        try await settle()
+        let texts = elements(try #require(panel.contentView)).map { spokenText($0) }
+        #expect(texts.contains { $0.contains("Show in menu bar") })
+        #expect(texts.contains { $0.contains("Open at login") } != isDemo)
+    }
+
     /// With one local server and no agent that could be connected.
     @Test func localModelsCanGetAColourAndLoseIt() async throws {
         settings.settings.look = .colourful

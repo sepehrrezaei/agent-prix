@@ -23,15 +23,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine: RaceEngine
     /// Set when the app was started with `--demo`. Real agents are then ignored.
     private let demo: DemoRace?
+    /// None in a demo, so that no window of it can read or change the settings
+    /// of a real agent.
+    private nonisolated static var setups: [any ServiceSetup] {
+        DemoSituation(arguments: CommandLine.arguments) == nil ? RaceConnectors.setups : []
+    }
     private let settings: SettingsStore
     // The two windows mention each other, so Swift needs their types.
     private lazy var settingsWindow: SettingsWindow = SettingsWindow(
-        settings: settings, setups: RaceConnectors.setups, backup: RaceConnectors.backup,
+        settings: settings, setups: Self.setups, backup: RaceConnectors.backup,
         connect: { [weak self] in self?.setupWindow.showConnect(only: $0) },
         onLook: { [weak self] in self?.lookForConnections() },
         notificationsAreOff: { [weak self] in await self?.notifier?.isSwitchedOff() ?? false },
         localServers: LocalServerInfo(
-            status: { [localModels] in localModels.status(of: $0) }, isInstalled: LocalModels.isInstalled))
+            status: { [localModels] in localModels.status(of: $0) }, isInstalled: LocalModels.isInstalled),
+        canOpenAtLogin: demo == nil)
     private let localModels = LocalModels()
     /// Only for real agents, so the demo sends nothing.
     private var notifier: Notifier?
@@ -43,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// agents go on beside it.
     private var watchedDemo: DemoRace?
     private lazy var setupWindow: SetupWindow = SetupWindow(
-        setups: RaceConnectors.setups, backup: RaceConnectors.backup, watchDemo: { [weak self] in self?.watchDemo() },
+        setups: Self.setups, backup: RaceConnectors.backup, watchDemo: { [weak self] in self?.watchDemo() },
         openPanel: { [weak self] in self?.showConnected() },
         // Someone who connects it again wants to see it, also if it was hidden before.
         onConnect: { [weak self] in
@@ -71,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         engine = demo?.engine ?? RaceEngine(
             workLogFile: SavedFiles.workLog, alertLogFile: SavedFiles.alertLog)
-        panelStart = demo == nil ? PanelStart(setups: RaceConnectors.setups) : nil
+        panelStart = demo == nil ? PanelStart(setups: Self.setups) : nil
         super.init()
     }
 
@@ -99,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var menuItems: [(title: String, action: () -> Void)] {
-        [("Connect Agents…", { [weak self] in self?.setupWindow.show() })]
+        demo != nil ? [] : [("Connect Agents…", { [weak self] in self?.setupWindow.show() })]
     }
 
     private func watchDemo() {
