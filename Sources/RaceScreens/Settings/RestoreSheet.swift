@@ -139,9 +139,11 @@ struct RestoreSheet: View {
         } else if model.chosen.isEmpty {
             note("Choose only the file with the problem.")
         } else {
-            Text("Each chosen file is replaced as a whole. Everything that you or the agent changed in it later is "
-                + "lost.")
-                .fixedSize(horizontal: false, vertical: true)
+            if model.replacesFiles {
+                Text("Each chosen file that is in the backup is replaced as a whole. Everything that you or the agent "
+                    + "changed in it later is lost.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("Quit first, or the agent can write its settings back").font(look.type.strong)
             ForEach(model.agents, id: \.self) { agent in
                 Text(agent.wordsToQuit).fixedSize(horizontal: false, vertical: true)
@@ -207,7 +209,8 @@ struct RestoreSheet: View {
         ForEach(model.results) { result in
             VStack(alignment: .leading, spacing: 1) {
                 name(result.service, result.file)
-                note(result.problem ?? "Restored")
+                note(result.problem ?? (result.tookOutOnly
+                    ? "What \(AppIdentity.displayName) added is out" : "Restored"))
             }
             .accessibilityElement(children: .combine)
         }

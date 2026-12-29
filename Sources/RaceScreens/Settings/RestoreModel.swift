@@ -13,6 +13,8 @@ final class RestoreModel: Identifiable {
     struct Result: Identifiable {
         var service: ServiceID
         var file: URL
+        /// There was no copy in the backup, so only what this app added went.
+        var tookOutOnly = false
         /// Nil if it was restored.
         var problem: String?
         var id: URL { file }
@@ -57,19 +59,21 @@ final class RestoreModel: Identifiable {
     /// Why no file can be chosen. Nil if one can.
     var reasonForNothing: String? {
         if items.contains(where: \.canRestore) { return nil }
-        if items.contains(where: { $0.state == .unknownPlace }) {
+        if items.contains(where: { $0.state == .unknownPlace || $0.state == .createdSince(.cannotBeRead) }) {
             return "The app can’t restore any of these files. The reason is below each one."
         }
-        if items.allSatisfy({ $0.state == .same }) {
+        if items.allSatisfy({ $0.state == .same || $0.state == .notInBackup }) {
             return "Your files are already the same as in this backup. You don’t need to do anything."
         }
-        // There was no file for our lines before, so there is nothing to put back.
-        return "You don’t need to put any file back. To take out what this app added since then, use "
-            + "“Remove connections” in Settings, under Teams."
+        // Such as a file that another tool made since then.
+        return "There is nothing to put back, and nothing that this app added since then."
     }
 
     /// There is something that a restore would replace.
     var canBackUp: Bool { chosenItems.contains { $0.current != nil } }
+
+    /// A copy from the backup would go over at least one file.
+    var replacesFiles: Bool { chosenItems.contains { !$0.takesOutOnly } }
 
     func open(_ place: URL, password: String) async {
         guard !isBusy else { return }
@@ -82,11 +86,14 @@ final class RestoreModel: Identifiable {
                 // One that cannot be read does not stop the others.
                 let setups = findSetups()
                 let known = setups.flatMap { (try? $0.backupItems()) ?? [] }
-                let items = RestoreItem.items(in: content, known: known).map { item in
+                func setup(of service: ServiceID) -> (any ServiceSetup)? { setups.first { $0.service == service } }
+                let items = RestoreItem.items(in: content, known: known) { now in
+                    now.data.flatMap { setup(of: now.service)?.createdSince(now.file, $0) } ?? .cannotBeRead
+                }.map { item in
                     var item = item
-                    if item.canRestore, let data = item.saved {
-                        item.effect = setups.first { $0.service == item.service }?
-                            .effect(ofRestoring: data, to: item.file, replacing: item.current)
+                    if item.canRestore {
+                        item.effect = setup(of: item.service)?
+                            .effect(ofRestoring: item.saved, to: item.file, replacing: item.current)
                     }
                     return item
                 }
@@ -123,8 +130,12 @@ final class RestoreModel: Identifiable {
                 + "Try again, and choose another name."
             return
         }
-        // Exactly what will be replaced.
-        let now = chosenItems.map { BackupItem(service: $0.service, file: $0.file, data: $0.current) }
+        // Exactly what will be replaced. Taking our lines out of one file also takes
+        // the approval of them out of the other settings of Codex.
+        let services = Set(chosenItems.filter(\.takesOutOnly).map(\.service))
+        let now = items.filter { item in
+            chosen.contains(item.id) || (services.contains(item.service) && item.current != nil)
+        }.map { BackupItem(service: $0.service, file: $0.file, data: $0.current) }
         problem = await Task.detached { [backup] () -> String? in
             do {
                 try backup.save(
@@ -152,16 +163,25 @@ final class RestoreModel: Identifiable {
         guard !wanted.isEmpty else { return }
         results = await Task.detached { [findSetups] in
             let setups = findSetups()
-            return wanted.map { item in
-                var result = Result(service: item.service, file: item.file)
-                if let data = item.saved, let setup = setups.first(where: { $0.service == item.service }) {
-                    do { try setup.restore(data, to: item.file, replacing: item.current) }
-                    catch { result.problem = error.localizedDescription }
+            var results: [URL: Result] = [:]
+            // First the copies: taking our lines out can change another chosen file,
+            // and a copy never goes over a file that is not as the user saw it.
+            for item in wanted.filter({ !$0.takesOutOnly }) + wanted.filter(\.takesOutOnly) {
+                var result = Result(service: item.service, file: item.file, tookOutOnly: item.takesOutOnly)
+                if let setup = setups.first(where: { $0.service == item.service }) {
+                    do {
+                        if let data = item.saved {
+                            try setup.restore(data, to: item.file, replacing: item.current)
+                        } else {
+                            try setup.takeOut(of: item.file)
+                        }
+                    } catch { result.problem = error.localizedDescription }
                 } else {
                     result.problem = "\(item.service.displayName) was not found."
                 }
-                return result
+                results[item.id] = result
             }
+            return wanted.compactMap { results[$0.id] }
         }.value
         for item in wanted where results.contains(where: { $0.id == item.id && $0.problem == nil }) {
             guard let effect = item.effect else { continue }
@@ -211,6 +231,14 @@ extension RestoreItem {
     var warning: String? {
         let name = service.displayName
         let after = " After restoring, \(name) is not connected. You can then connect it again."
+        // There is no copy that could be from before, or without something.
+        if takesOutOnly {
+            return switch effect {
+            case nil: nil
+            case .takesApproval: "After restoring, you have to approve the connection in \(name) again."
+            default: String(after.dropFirst())
+            }
+        }
         return switch effect {
         case nil: nil
         case .isFromBeforeConnecting: "This copy is from before you connected \(name)." + after
@@ -233,7 +261,16 @@ extension RestoreItem {
         case .same: "The same as today’s file"
         case .differs: "Today’s file is different" + isDamaged
         case .missingNow: "There is no such file today" + isDamaged
-        case .notInBackup: "Did not exist yet, so it is not in the backup"
+        case .notInBackup: "Did not exist then, and there is no such file today"
+        case .createdSince(.onlyOurs):
+            "Did not exist yet. Only \(AppIdentity.displayName) has added to it, so restoring deletes the file"
+        case .createdSince(.alsoOthers):
+            "Did not exist yet. Restoring takes out only what \(AppIdentity.displayName) added, because the file "
+                + "has more in it now"
+        case .createdSince(.nothingOurs):
+            "Did not exist yet. \(AppIdentity.displayName) has nothing in it, so it stays as it is"
+        case .createdSince(.cannotBeRead):
+            "Did not exist yet. The app cannot read today’s file, so it changes nothing there"
         case .unknownPlace:
             "The app does not know this place, or cannot read it, so it writes nothing there. You can restore the "
                 + "file by hand, with the “Read me” in the backup"

@@ -31,9 +31,14 @@ public protocol ServiceSetup: Sendable {
     /// Puts a whole file back, or changes nothing. Only to a place of
     /// `backupItems()`, and only if the file there is still `current`.
     func restore(_ data: Data, to file: URL, replacing current: Data?) throws
+    /// The way back for a file that did not exist when the backup was made: takes
+    /// out only what `connect` added, and deletes the file if nothing else is in it.
+    func takeOut(of file: URL) throws
+    /// What `takeOut` would find in `current`. Changes nothing.
+    func createdSince(_ file: URL, _ current: Data) -> CreatedSince
     /// What `restore` would do to the connection. Nil if it stays as it is, and if
-    /// there is none now. Changes nothing.
-    func effect(ofRestoring data: Data, to file: URL, replacing current: Data?) -> RestoreEffect?
+    /// there is none now. Without `data`, it is about `takeOut`. Changes nothing.
+    func effect(ofRestoring data: Data?, to file: URL, replacing current: Data?) -> RestoreEffect?
     /// Whole copies without a password, which older versions of the app kept.
     var hasOldCopies: Bool { get }
     /// Those that can be read.

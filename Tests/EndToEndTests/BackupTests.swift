@@ -224,6 +224,31 @@ extension EndToEnd {
             try expectNothingLeftOpen(home)
         }
 
+        /// Codex had no file for hooks before. Its row could once not be chosen.
+        @Test func aRestoreAlsoTakesBackAFileThatWasNotThere() async throws {
+            let home = try FakeHome([.codex])
+            let before = home.agentFiles
+            #expect(!home.exists(".codex/hooks.json"))
+            try await withApp(home) { app in
+                try await connectWithBackup(app, as: "Agent Prix Test backup")
+                try home.approveInCodex()
+                #expect(!home.hookCommands(.codex, "Stop").isEmpty)
+                try await openRestore(app, home.url("Documents/Agent Prix Test backup.dmg"))
+                try await app.type(Self.password, into: app.field("Password of the backup"))
+                try await app.press("Open")
+                try await app.waitFor("Choose what to restore", seconds: 90)
+                for file in ["hooks.json", "config.toml"] {
+                    try await app.waitForControl(containing: "Codex: ~/.codex/\(file)").press()
+                }
+                try await app.press("Restore without a backup")
+                try await app.waitFor("The connections now")
+                try await app.waitFor("Codex: Not connected")
+            }
+            #expect(!home.exists(".codex/hooks.json"))
+            #expect(home.agentFiles == before)
+            try expectNothingLeftOpen(home)
+        }
+
         /// This page once had its top cut off, and the app froze on it.
         @Test func theRestorePageIsWholeAndStaysAwake() async throws {
             let home = try FakeHome([.codex])

@@ -940,6 +940,82 @@ import Testing
         #expect(text(path) == Self.settings)
     }
 
+    /// The backup says that there was no file.
+    @Test(arguments: places)
+    func takesBackAFileThatWasNotThere(service: ServiceID, path: String) throws {
+        try makeUsed()
+        let setup = try setup(service), file = setup.files[0]
+        #expect(try setup.backupItems().first?.data == nil)
+        try setup.connect(helper: helper)
+        let connected = try Data(contentsOf: file)
+        #expect(setup.createdSince(file, connected) == .onlyOurs)
+        #expect(setup.effect(ofRestoring: nil, to: file, replacing: connected) == .isFromBeforeConnecting)
+        try setup.takeOut(of: file)
+        #expect(text(path) == nil && setup.status == .notConnected && !setup.canRemove)
+
+        // Also when nothing is known about the file, as after connecting by hand.
+        try connected.write(to: file)
+        try? files.removeItem(at: home.appending(path: "notes"))
+        #expect(setup.createdSince(file, connected) == .onlyOurs)
+        try setup.takeOut(of: file)
+        #expect(text(path) == nil)
+    }
+
+    @Test(arguments: places)
+    func whatOthersAddedToANewFileStays(service: ServiceID, path: String) throws {
+        try makeUsed()
+        let setup = try setup(service), file = setup.files[0]
+        try setup.connect(helper: helper)
+        var settings = try json(path)
+        settings["mine"] = .string("stays")
+        try settings.data.write(to: file)
+        #expect(setup.createdSince(file, settings.data) == .alsoOthers)
+        try setup.takeOut(of: file)
+        var mine = JSONText.object([])
+        mine["mine"] = .string("stays")
+        #expect(try json(path) == mine)
+
+        // Now nothing in it is ours, and one that is damaged stays as it is.
+        let rest = try Data(contentsOf: file)
+        #expect(setup.createdSince(file, rest) == .nothingOurs)
+        try write("{ broken", path)
+        #expect(setup.createdSince(file, Data("{ broken".utf8)) == .cannotBeRead)
+        #expect(throws: HookSetup.Problem.unreadable(file)) { try setup.takeOut(of: file) }
+        #expect(text(path) == "{ broken")
+    }
+
+    /// Codex had settings, but no hooks. Both files go back, in this order.
+    @Test func codexGoesBackToHowItWas() throws {
+        let own = "model = 1\n"
+        try write(own, ".codex/config.toml")
+        let setup = try setup(.codex), file = setup.files[0], config = CodexHookApproval.config(for: setup.files[0])
+        try setup.connect(helper: helper)
+        let hooks = try #require(text(".codex/hooks.json"))
+        let approvals = try ourHashes().map { approval($0.key, $0.value) }.joined(separator: "\n")
+        for alsoConfig in [true, false] {
+            try write(hooks, ".codex/hooks.json")
+            try write(own + "\n" + approvals, ".codex/config.toml")
+            #expect(setup.status == .connected)
+            if alsoConfig {
+                try setup.restore(Data(own.utf8), to: config, replacing: Data((own + "\n" + approvals).utf8))
+            }
+            try setup.takeOut(of: file)
+            #expect(text(".codex/hooks.json") == nil && text(".codex/config.toml") == own)
+            #expect(!setup.canRemove)
+        }
+        // The settings can be the new ones too. They are of the user, so they stay.
+        try write(hooks, ".codex/hooks.json")
+        let current = Data((own + "\n" + approvals).utf8)
+        try current.write(to: config)
+        #expect(setup.createdSince(config, current) == .alsoOthers)
+        #expect(setup.effect(ofRestoring: nil, to: config, replacing: current) == .takesApproval)
+        try setup.takeOut(of: config)
+        #expect(text(".codex/config.toml") == own && text(".codex/hooks.json") == hooks)
+        #expect(setup.createdSince(config, Data(own.utf8)) == .nothingOurs)
+        let other = home.appending(path: "other.json")
+        #expect(throws: HookSetup.Problem.cannotWrite(other)) { try setup.takeOut(of: other) }
+    }
+
     @Test(arguments: places)
     func knowsWhatARestoreDoesToTheConnection(service: ServiceID, path: String) throws {
         try makeUsed()

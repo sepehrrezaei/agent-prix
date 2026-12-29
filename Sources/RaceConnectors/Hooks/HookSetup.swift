@@ -126,11 +126,15 @@ public struct HookSetup: Sendable {
 
     /// Takes our hooks out, and nothing else. If nothing else changed in a file
     /// since connecting, it gets back exactly the bytes it had.
-    public func remove() throws {
-        let files = filesToClean
+    public func remove() throws { try remove(from: filesToClean, wereThere: true) }
+
+    /// - Parameter wereThere: False if a backup says that there was no file before
+    ///   connecting. A file without any setting then goes as a whole.
+    private func remove(from files: [URL], wereThere: Bool) throws {
         let changes = try files.map { file in
             let old = try read(file)
-            return (file, old, try original(of: file, old.data, old.settings))
+            let new = try original(of: file, old.data, old.settings)
+            return (file, old, wereThere || !Self.isEmpty(new) ? new : nil)
         }
         for (file, old, new) in changes {
             // Now, because a link can only be followed while the file is there.
@@ -153,6 +157,34 @@ public struct HookSetup: Sendable {
         }
     }
 
+    private static func isEmpty(_ data: Data?) -> Bool { settings(in: data) == .object([]) }
+
+    public func takeOut(of file: URL) throws {
+        if files.contains(file) { return try remove(from: [file], wereThere: false) }
+        guard filesToBackUp.contains(file) else { throw Problem.cannotWrite(file) }
+        for hooksFile in files where CodexHookApproval.config(for: hooksFile) == file {
+            try removeApprovals(
+                beside: hooksFile, hooks: try read(hooksFile).settings,
+                hooksPaths: CodexHookApproval.paths(of: hooksFile))
+        }
+    }
+
+    public func createdSince(_ file: URL, _ current: Data) -> CreatedSince {
+        guard files.contains(file) else {
+            let hasApproval = files.contains { hooksFile in
+                guard CodexHookApproval.config(for: hooksFile) == file,
+                      let hooks = try? read(hooksFile).settings else { return false }
+                let paths = CodexHookApproval.paths(of: hooksFile)
+                return withoutApprovals(beside: hooksFile, hooks: hooks, hooksPaths: paths) != nil
+            }
+            return hasApproval ? .alsoOthers : .nothingOurs
+        }
+        guard let now = Self.settings(in: current), let others = plan.removing(from: now),
+              let rest = try? original(of: file, current, now) ?? Data() else { return .cannotBeRead }
+        if others == now, !StatusLine.callsHelper(now) { return .nothingOurs }
+        return Self.isEmpty(rest) ? .onlyOurs : .alsoOthers
+    }
+
     /// Removing also takes our approvals out of the other settings of Codex.
     var filesToBackUp: [URL] {
         plan.service == .codex ? files.flatMap { [$0, CodexHookApproval.config(for: $0)] } : files
@@ -170,7 +202,8 @@ public struct HookSetup: Sendable {
         try write(data, to: file, expecting: current)
     }
 
-    public func effect(ofRestoring data: Data, to file: URL, replacing current: Data?) -> RestoreEffect? {
+    public func effect(ofRestoring data: Data?, to file: URL, replacing current: Data?) -> RestoreEffect? {
+        let data = data ?? Data()
         guard files.contains(file) else { return takesApproval(data, file, current) ? .takesApproval : nil }
         guard let current, let now = Self.settings(in: current), plan.isComplete(in: now, command: command) else {
             return nil
