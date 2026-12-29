@@ -1,0 +1,54 @@
+import Foundation
+import RaceCore
+import Testing
+
+@Suite struct RunningProcessTests {
+    @Test func knowsWhenAProcessEnds() throws {
+        let child = Process()
+        child.executableURL = URL(filePath: "/bin/cat")
+        child.standardInput = Pipe()
+        try child.run()
+        let process = try #require(RunningProcess(id: child.processIdentifier))
+        #expect(process.isRunning)
+        #expect(!RunningProcess(id: process.id, startedAt: process.startedAt - 60).isRunning,
+                "the same number, but another process")
+        child.terminate()
+        child.waitUntilExit()
+        #expect(!process.isRunning)
+        #expect(RunningProcess(id: process.id) != process)
+    }
+
+    @Test func knowsAProcessInTheBackground() throws {
+        // The shell ends at once and leaves the command behind.
+        let shell = Process()
+        shell.executableURL = URL(filePath: "/bin/sh")
+        shell.arguments = ["-c", "/bin/sleep 30 > /dev/null & echo $!"]
+        let output = Pipe()
+        shell.standardOutput = output
+        try shell.run()
+        shell.waitUntilExit()
+        let text = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+        let id = try #require(Int32(text.trimmingCharacters(in: .newlines)))
+        defer { kill(id, SIGKILL) }
+        #expect(try #require(RunningProcess(id: id)).isOnItsOwn)
+        #expect(try !#require(RunningProcess(id: getpid())).isOnItsOwn)
+    }
+
+    @Test func findsTheAgentBehindTheShellOfAHook() throws {
+        // This test plays the agent: it starts a shell, which starts a command.
+        let shell = Process()
+        shell.executableURL = URL(filePath: "/bin/sh")
+        shell.arguments = ["-c", "/bin/cat; true"]
+        let input = Pipe()
+        shell.standardInput = input
+        try shell.run()
+        defer {
+            try? input.fileHandleForWriting.close()
+            shell.waitUntilExit()
+        }
+        let me = try #require(RunningProcess(id: getpid()))
+        #expect(RunningProcess.agent(above: shell.processIdentifier) == me)
+        #expect(RunningProcess.agent(above: getpid()) == me)
+        #expect(RunningProcess.agent(above: 1) == nil)
+    }
+}

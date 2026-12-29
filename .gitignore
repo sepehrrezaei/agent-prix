@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+*.xcodeproj
+DerivedData/
+dist/
+.DS_Store
+graphify-out/
+.claude/worktrees/
+
+# Raw recordings can hold private text.
+recordings-local/

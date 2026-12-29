@@ -1,0 +1,26 @@
+name: End-to-end tests
+
+# Starts only by hand, on the Actions page. To run it for each pull request too,
+# add a line "pull_request:" below "workflow_dispatch:".
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Clicks through the built app, with made-up agents. See docs/end-to-end-tests.md.
+  end-to-end:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/e2e.sh
+      # What was on screen when a test failed.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: end-to-end-failures
+          path: .build/e2e/failures
+          include-hidden-files: true
+          if-no-files-found: ignore

@@ -1,0 +1,81 @@
+import Foundation
+
+/// What a backup holds. All of it comes from a file that anyone could have
+/// changed, so its places only count when the app knows them too.
+public struct BackupContent: Sendable {
+    public var kind: BackupKind
+    public var date: Date
+    /// Made on this Mac, and for this user folder.
+    public var isFromHere: Bool
+    public var items: [BackupItem]
+
+    public init(kind: BackupKind, date: Date, isFromHere: Bool, items: [BackupItem]) {
+        self.kind = kind
+        self.date = date
+        self.isFromHere = isFromHere
+        self.items = items
+    }
+}
+
+/// What restoring a file does to the connection that its agent has now. With
+/// several files, the last of these counts.
+public enum RestoreEffect: Int, Sendable {
+    /// Our lines stay, but not what the user approved in the agent.
+    case takesApproval
+    /// None of our lines are in the copy, so it is older than the connection.
+    case isFromBeforeConnecting
+    /// Some are, but not all that we need.
+    case breaksConnection
+    /// The app cannot read the copy, so it can add no lines to it either.
+    case cannotBeRead
+}
+
+/// One file of a backup next to the one that is there now. Never show or log
+/// `saved` and `current`.
+public struct RestoreItem: Identifiable, Sendable {
+    public enum State: Sendable {
+        case same, differs, missingNow
+        /// There was no file when the backup was made.
+        case notInBackup
+        /// The app does not write there.
+        case unknownPlace
+    }
+
+    public var service: ServiceID
+    public var file: URL
+    public var saved: Data?
+    public var current: Data?
+    public var state: State
+    /// The backup was made of whatever was there, also of a damaged file.
+    public var looksDamaged: Bool
+    /// Nil if the connection stays as it is.
+    public var effect: RestoreEffect?
+
+    public var id: URL { file }
+    public var canRestore: Bool { state == .differs || state == .missingNow }
+
+    private static func looksDamaged(_ item: BackupItem) -> Bool {
+        guard let data = item.data, !data.isEmpty, item.file.pathExtension == "json" else { return false }
+        return (try? JSONSerialization.jsonObject(with: data)) == nil
+    }
+
+    /// - Parameter known: The files that the app itself found, as they are now.
+    public static func items(in backup: BackupContent, known: [BackupItem]) -> [RestoreItem] {
+        func path(_ file: URL) -> String { file.path(percentEncoded: false) }
+        var seen = Set<String>()
+        return backup.items.filter { seen.insert(path($0.file)).inserted }.map { item in
+            let place = known.first { $0.service == item.service && path($0.file) == path(item.file) }
+            let state: State = if item.data == nil {
+                .notInBackup
+            } else if let place {
+                place.data == nil ? .missingNow : place.data == item.data ? .same : .differs
+            } else {
+                .unknownPlace
+            }
+            // Never the place from the backup, if we have our own.
+            return RestoreItem(
+                service: item.service, file: place?.file ?? item.file, saved: item.data, current: place?.data,
+                state: state, looksDamaged: looksDamaged(item))
+        }
+    }
+}

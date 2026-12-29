@@ -1,0 +1,34 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push replaces the run before it.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: ./scripts/check.sh
+        env:
+          PICTURES: ${{ runner.temp }}/pictures
+      # What the screens look like, to review a change without a Mac.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+      - run: ./scripts/build-app.sh
+      - run: ./scripts/test-try-app.sh
+      - run: ./scripts/try-app.sh
+      - run: ./scripts/test-install.sh
