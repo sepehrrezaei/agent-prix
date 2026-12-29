@@ -14,13 +14,15 @@ You need a Mac with macOS 14 or newer. There are two ways, and both are free.
 
 1. **Download** the file that ends in `.zip` from the [latest release](https://github.com/sepehrrezaei/agent-prix/releases/latest). You can [check that it arrived unchanged](#check-the-file) before you go on. If it is still a zip file in your Downloads folder, double-click it.
 2. **Drag Agent Prix to your Applications folder** before you open it. From the Downloads folder, your Mac runs it from a temporary place, and your agents lose the connection to it.
-3. **Open it.** Your Mac says that it cannot check the app. Close that message with Done, OK or Cancel, whichever it has. **Don't choose "Move to Trash".**
+3. **Open it.** Your Mac says "Agent Prix" Not Opened, because Apple could not verify it. Choose **Done**. **Don't choose "Move to Trash",** although that is the blue button. On an older macOS, the other button can be OK or Cancel.
 4. **Allow it:** open System Settings, choose Privacy & Security and scroll down to Security. Beside the line about Agent Prix, choose **Open Anyway**. The button is there for [about an hour](https://support.apple.com/guide/mac-help/mh40616/mac) after step 3.
-5. **Confirm.** Your Mac asks once more whether you want to open it, and for your password or Touch ID. The words differ between versions of macOS.
+5. **Confirm.** Your Mac asks once more whether you want to open it. "Move to Trash" is the blue button here too, so choose **Open Anyway** below it. If it asks for your password or Touch ID, give it.
 
 After that, it opens like any other app. It has no window in the Dock: look for its icon in the menu bar.
 
 **If there is no "Open Anyway":** open the app again and look right after that. On a Mac from your work or school, the administrator can have turned this off. Then build the app yourself, if you are allowed to. Don't turn off the check for all apps, as some websites advise. That also lets harmful apps through.
+
+These steps were tried on macOS 27.2. On an older macOS, the words can differ.
 
 **To update:** quit Agent Prix, and do the same steps with the new version. Choose "Replace" when Finder asks. Your settings and connected agents stay. The app does not look for new versions by itself.
 
