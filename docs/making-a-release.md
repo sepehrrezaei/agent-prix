@@ -2,7 +2,7 @@
 
 For the person who publishes the app. [installing.md](installing.md) is for the people who use it.
 
-1. Commit everything, and choose a version such as 1.0.0. On your Mac, run:
+1. Work on `main`, and push everything, because the release points to that commit on GitHub. Choose a version such as 1.0.0. On your Mac, run:
 
    ```bash
    ./scripts/build-release.sh 1.0.0
@@ -31,7 +31,9 @@ Apple's membership takes the warning away and costs 99 US dollars a year. The ap
 ./scripts/build-release.sh 1.0.0 --test
 ```
 
-This makes a copy called "Agent Prix Download Test", with its own settings. It can run beside the real app. Never publish it. A Mac blocks only a file that came from a browser or a chat, so send it to yourself first.
+This makes a copy called "Agent Prix Download Test", with its own settings. It can run beside the real app, and it cannot connect agents, so it leaves their settings files alone. Never publish it. A Mac blocks only a file that came from a browser or a chat, so download it from a draft release.
+
+To remove it, quit it and delete the app and these two folders: `~/Library/Application Support/agent-prix-download-test` and `~/.agent-prix-download-test`.
 
 ## Tests of the installer
 

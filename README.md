@@ -48,7 +48,7 @@ cd agent-prix
 ./scripts/install.sh
 ```
 
-To update, run `git pull` and `./scripts/install.sh` again.
+If you have the code already, only the last line is needed. To update, run `git pull` and `./scripts/install.sh` again.
 
 Then choose "Connect my agents". You sign in nowhere: the app uses the agents on your Mac, with the accounts you already use there. An update keeps your settings and connections.
 

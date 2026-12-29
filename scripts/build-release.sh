@@ -7,7 +7,8 @@
 # published: the last lines say how to do that. See docs/making-a-release.md.
 #
 # --test makes a copy to try the download with. It has its own name and
-# folders, so it stays apart from the real app. Never publish it.
+# folders, and cannot connect agents, so it changes nothing of the real app or
+# the agents. Never publish it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail() { echo "$1" >&2; exit 1; }
@@ -28,6 +29,11 @@ if [ -n "$test_copy" ]; then
     sed -i '' -e 's/\(displayName = ".*\)"/\1 Download Test"/' -e 's/\(slug = ".*\)"/\1-download-test"/' \
         -e 's/\(bundleIdentifier = ".*\)"/\1-download-test"/' "$identity"
     [ "$(grep -ci 'download.test"$' "$identity")" = 3 ] || fail "Cannot rename the test copy"
+    connectors="$work/Sources/RaceConnectors/RaceConnectors.swift"
+    sed -i '' 's/ServiceID.agentServices.compactMap { HookSetup(service: $0) }/[]/' "$connectors"
+    if grep -q "HookSetup(" "$connectors" || ! grep -qx ' *\[\]' "$connectors"; then
+        fail "The test copy could still connect agents"
+    fi
 fi
 
 # Never with a personal certificate: it would show that person's name, and other

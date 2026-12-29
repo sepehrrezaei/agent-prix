@@ -12,25 +12,29 @@ You need a Mac with macOS 14 or newer. There are two ways, and both are free.
 
 ## Download the app
 
-1. **Download** the file that ends in `.zip` from the [latest release](https://github.com/sepehrrezaei/agent-prix/releases/latest). If it is still a zip file in your Downloads folder, double-click it.
+1. **Download** the file that ends in `.zip` from the [latest release](https://github.com/sepehrrezaei/agent-prix/releases/latest). You can [check that it arrived unchanged](#check-the-file) before you go on. If it is still a zip file in your Downloads folder, double-click it.
 2. **Drag Agent Prix to your Applications folder** before you open it. From the Downloads folder, your Mac runs it from a temporary place, and your agents lose the connection to it.
-3. **Open it.** Your Mac says that it cannot check the app. Choose **Done**, and not "Move to Trash".
-4. **Allow it:** open System Settings, choose Privacy & Security and scroll down to Security. Beside the line about Agent Prix, choose **Open Anyway**. The button is there for [about an hour](https://support.apple.com/en-us/102445) after step 3.
-5. **Confirm** with "Open Anyway" and your password or Touch ID.
+3. **Open it.** Your Mac says that it cannot check the app. Close that message with Done, OK or Cancel, whichever it has. **Don't choose "Move to Trash".**
+4. **Allow it:** open System Settings, choose Privacy & Security and scroll down to Security. Beside the line about Agent Prix, choose **Open Anyway**. The button is there for [about an hour](https://support.apple.com/guide/mac-help/mh40616/mac) after step 3.
+5. **Confirm.** Your Mac asks once more whether you want to open it, and for your password or Touch ID. The words differ between versions of macOS.
 
 After that, it opens like any other app. It has no window in the Dock: look for its icon in the menu bar.
 
 **If there is no "Open Anyway":** open the app again and look right after that. On a Mac from your work or school, the administrator can have turned this off. Then build the app yourself, if you are allowed to. Don't turn off the check for all apps, as some websites advise. That also lets harmful apps through.
 
-**To check the file first,** run this in Terminal and compare the result with the number on the release page:
+**To update:** quit Agent Prix, and do the same steps with the new version. Choose "Replace" when Finder asks. Your settings and connected agents stay. The app does not look for new versions by itself.
+
+### Check the file
+
+Before step 2, run this in Terminal and compare the result with the number on the release page:
 
 ```bash
 shasum -a 256 ~/Downloads/Agent-Prix-*.zip
 ```
 
-This shows that the file arrived unchanged. It does not show that the app is safe.
+It shows that the file arrived unchanged, and not that the app is safe.
 
-**To update:** quit Agent Prix, and do the same steps with the new version. Choose "Replace" when Finder asks. Your settings and connected agents stay. The app does not look for new versions by itself.
+**If Terminal says "No such file",** Safari has unpacked the file and moved the zip to the Trash. In Safari's settings, under General, switch off "Open safe files after downloading". Then download it again.
 
 ## Build it yourself
 
@@ -46,6 +50,8 @@ This shows that the file arrived unchanged. It does not show that the app is saf
 This builds the app, puts it in your Applications folder and opens it. The first time takes a few minutes. If you may not change that folder, add another one: `./scripts/install.sh ~/Applications`.
 
 **To update,** run `git pull` and `./scripts/install.sh` in the same folder. Your settings and connected agents stay.
+
+**If the build fails** although Xcode is installed, Terminal may still use older tools. This makes it use Xcode: `sudo xcode-select -s /Applications/Xcode.app`.
 
 ### Sign it with your own Apple Account
 
