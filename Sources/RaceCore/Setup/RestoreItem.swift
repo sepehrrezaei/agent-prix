@@ -37,6 +37,7 @@ public enum CreatedSince: Sendable {
     /// The agent, the user or another tool wrote to it too.
     case alsoOthers
     case nothingOurs
+    /// The app cannot tell, because this file or one that it depends on is damaged.
     case cannotBeRead
 }
 
@@ -62,6 +63,9 @@ public struct RestoreItem: Identifiable, Sendable {
     public var looksDamaged: Bool
     /// Nil if the connection stays as it is.
     public var effect: RestoreEffect?
+
+    /// Another file that taking our lines out of this one changes too.
+    public var alsoChanges: URL?
 
     public var id: URL { file }
     public var canRestore: Bool {

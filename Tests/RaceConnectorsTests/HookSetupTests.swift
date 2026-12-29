@@ -984,6 +984,38 @@ import Testing
         #expect(text(path) == "{ broken")
     }
 
+    /// Both fail after a first part is out, and the page then has to say so.
+    @Test func aPartCanBeOutBeforeItFails() throws {
+        let path = ".claude/settings.json"
+        try makeUsed()
+        let claude = try setup(.claudeCode)
+        try claude.connect(helper: helper)
+        var changed = try json(path)
+        var line = try #require(changed["statusLine"])
+        line["command"] = .string(try #require(line["command"]?.text) + " ; echo custom")
+        changed["statusLine"] = line
+        try changed.data.write(to: claude.files[0])
+        var before = try claude.backupItems()
+        #expect(claude.createdSince(claude.files[0], changed.data) == .alsoOthers)
+        #expect(throws: HookSetup.Problem.changedStatusLine(claude.files[0])) {
+            try claude.takeOut(of: claude.files[0])
+        }
+        #expect(try claude.backupItems() != before && json(path)["hooks"] == nil && json(path)["statusLine"] == line)
+
+        let codex = try setup(.codex), hooks = codex.files[0]
+        try codex.connect(helper: helper)
+        try write(try ourHashes().map { approval($0.key, $0.value) }.joined(separator: "\n"), "locked/config.toml")
+        try files.createSymbolicLink(
+            atPath: home.appending(path: ".codex/config.toml").path(), withDestinationPath: "../locked/config.toml")
+        let locked = home.appending(path: "locked").path()
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked) }
+        before = try codex.backupItems()
+        #expect(codex.alsoChanged(byTakingOutOf: hooks) == CodexHookApproval.config(for: hooks))
+        #expect(throws: (any Error).self) { try codex.takeOut(of: hooks) }
+        #expect(try codex.backupItems() != before && text(".codex/hooks.json") == nil)
+    }
+
     /// Codex had settings, but no hooks. Both files go back, in this order.
     @Test func codexGoesBackToHowItWas() throws {
         let own = "model = 1\n"
@@ -1012,6 +1044,11 @@ import Testing
         try setup.takeOut(of: config)
         #expect(text(".codex/config.toml") == own && text(".codex/hooks.json") == hooks)
         #expect(setup.createdSince(config, Data(own.utf8)) == .nothingOurs)
+        #expect(setup.alsoChanged(byTakingOutOf: file) == nil)
+        // Then nobody can tell whether an approval is ours.
+        #expect(setup.createdSince(config, Data([0xFF, 0xFE])) == .cannotBeRead)
+        try write("{ broken", ".codex/hooks.json")
+        #expect(setup.createdSince(config, Data(own.utf8)) == .cannotBeRead)
         let other = home.appending(path: "other.json")
         #expect(throws: HookSetup.Problem.cannotWrite(other)) { try setup.takeOut(of: other) }
     }

@@ -71,7 +71,9 @@ import Testing
         await model.open(place, password: "password")
         let created = try #require(model.items.first)
         #expect(created.canRestore && created.words.contains("restoring deletes the file"))
-        #expect(created.warning == "After restoring, Codex is not connected. You can then connect it again.")
+        // Its box is empty, so the page has to say it.
+        #expect(created.warning == "This also takes your approval of these lines out of /tmp/codex/config.toml. "
+            + "After restoring, Codex is not connected. You can then connect it again.")
         model.choose(created, true)
         #expect(!model.replacesFiles && model.canBackUp)
         await model.restore(withBackup: "password", at: place)
@@ -94,10 +96,31 @@ import Testing
         #expect(codex.restored == [config: Data("old".utf8)] && codex.takenOut == [hooks])
     }
 
+    /// Such as when the user built our status line into a command of their own.
+    @Test func aPartThatIsOutIsNeverCalledNothing() async throws {
+        for isPartlyOut in [true, false] {
+            let claude = FakeSetup(.claudeCode, .connected, fails: !isPartlyOut, failsLate: isPartlyOut)
+            let backup = FakeBackup(content: content([item(.claudeCode, claude.files[0], nil)]))
+            let setup = SetupModel(setups: [claude], backup: backup)
+            await setup.look()
+            let model = setup.makeRestore()
+            await model.open(place, password: "password")
+            model.choose(model.items[0], true)
+            await model.restoreWithoutBackup()
+            #expect(model.ending == (isPartlyOut ? "Not everything was taken out" : "Nothing was restored"))
+            #expect(model.hasChangedFiles == isPartlyOut && !model.hasCopies)
+            #expect(model.results.map { $0.words.hasPrefix("Only a part") } == [isPartlyOut])
+            #expect(setup.rows.first?.connectionWords == (isPartlyOut ? "Not connected" : "Connected"))
+            if isPartlyOut {
+                try await saveWindowPicture(of: RestoreSheet(model: model, setup: setup), named: "restore-part")
+            }
+        }
+    }
+
     @Test func saysWhatHappensToAFileThatWasNotThere() async throws {
         for (created, words, canRestore) in [
             (CreatedSince.alsoOthers, "takes out only what Agent Prix added", true),
-            (.nothingOurs, "stays as it is", false), (.cannotBeRead, "cannot read today’s file", false),
+            (.nothingOurs, "stays as it is", false), (.cannotBeRead, "cannot tell what it added", false),
         ] {
             let codex = FakeSetup(.codex, .connected, files: [hooks.path(), config.path()], created: created)
             let backup = FakeBackup(content: content([item(.codex, hooks, nil), item(.codex, config, "own")]))

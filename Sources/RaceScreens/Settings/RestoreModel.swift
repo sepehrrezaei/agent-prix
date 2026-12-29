@@ -15,6 +15,8 @@ final class RestoreModel: Identifiable {
         var file: URL
         /// There was no copy in the backup, so only what this app added went.
         var tookOutOnly = false
+        /// It failed, but a first part of our lines was out by then.
+        var isPartlyOut = false
         /// Nil if it was restored.
         var problem: String?
         var id: URL { file }
@@ -94,6 +96,9 @@ final class RestoreModel: Identifiable {
                     if item.canRestore {
                         item.effect = setup(of: item.service)?
                             .effect(ofRestoring: item.saved, to: item.file, replacing: item.current)
+                        if item.takesOutOnly {
+                            item.alsoChanges = setup(of: item.service)?.alsoChanged(byTakingOutOf: item.file)
+                        }
                     }
                     return item
                 }
@@ -169,13 +174,17 @@ final class RestoreModel: Identifiable {
             for item in wanted.filter({ !$0.takesOutOnly }) + wanted.filter(\.takesOutOnly) {
                 var result = Result(service: item.service, file: item.file, tookOutOnly: item.takesOutOnly)
                 if let setup = setups.first(where: { $0.service == item.service }) {
+                    let before = try? setup.backupItems()
                     do {
                         if let data = item.saved {
                             try setup.restore(data, to: item.file, replacing: item.current)
                         } else {
                             try setup.takeOut(of: item.file)
                         }
-                    } catch { result.problem = error.localizedDescription }
+                    } catch {
+                        result.problem = error.localizedDescription
+                        result.isPartlyOut = item.takesOutOnly && (try? setup.backupItems()) != before
+                    }
                 } else {
                     result.problem = "\(item.service.displayName) was not found."
                 }
@@ -220,9 +229,30 @@ final class RestoreModel: Identifiable {
         return effect == .isFromBeforeConnecting || effect == .breaksConnection
     }
 
+    /// What the last page says first.
+    var ending: String {
+        let failed = results.count(where: { $0.problem != nil })
+        if failed == 0 { return "Restored" }
+        if failed < results.count { return "Not every file was restored" }
+        return results.contains(where: \.isPartlyOut) ? "Not everything was taken out" : "Nothing was restored"
+    }
+
+    /// Also after a failure, if a part was done.
+    var hasChangedFiles: Bool { results.contains { $0.problem == nil || $0.isPartlyOut } }
+    var hasCopies: Bool { results.contains { $0.problem == nil && !$0.tookOutOnly } }
+
     /// Those with a file that was restored, or should have been.
     var services: [ServiceID] {
         ServiceID.agentServices.filter { service in results.contains { $0.service == service } }
+    }
+}
+
+extension RestoreModel.Result {
+    /// The line below the file on the last page.
+    var words: String {
+        let app = AppIdentity.displayName
+        guard let problem else { return tookOutOnly ? "What \(app) added is out" : "Restored" }
+        return isPartlyOut ? "Only a part of what \(app) added is out. \(problem)" : problem
     }
 }
 
@@ -233,11 +263,16 @@ extension RestoreItem {
         let after = " After restoring, \(name) is not connected. You can then connect it again."
         // There is no copy that could be from before, or without something.
         if takesOutOnly {
-            return switch effect {
+            let also = alsoChanges.map {
+                "This also takes your approval of these lines out of \($0.pathForPeople)."
+            }
+            let change: String? = switch effect {
             case nil: nil
             case .takesApproval: "After restoring, you have to approve the connection in \(name) again."
             default: String(after.dropFirst())
             }
+            let all = [also, change].compactMap { $0 }
+            return all.isEmpty ? nil : all.joined(separator: " ")
         }
         return switch effect {
         case nil: nil
@@ -270,7 +305,7 @@ extension RestoreItem {
         case .createdSince(.nothingOurs):
             "Did not exist yet. \(AppIdentity.displayName) has nothing in it, so it stays as it is"
         case .createdSince(.cannotBeRead):
-            "Did not exist yet. The app cannot read today’s file, so it changes nothing there"
+            "Did not exist yet. The app cannot tell what it added there, because a file is damaged, so it changes nothing"
         case .unknownPlace:
             "The app does not know this place, or cannot read it, so it writes nothing there. You can restore the "
                 + "file by hand, with the “Read me” in the backup"

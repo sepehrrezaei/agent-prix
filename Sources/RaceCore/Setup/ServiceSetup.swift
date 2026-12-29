@@ -33,7 +33,10 @@ public protocol ServiceSetup: Sendable {
     func restore(_ data: Data, to file: URL, replacing current: Data?) throws
     /// The way back for a file that did not exist when the backup was made: takes
     /// out only what `connect` added, and deletes the file if nothing else is in it.
+    /// It can fail after a first part is out.
     func takeOut(of file: URL) throws
+    /// Another file that `takeOut` would change now. Nil if there is none.
+    func alsoChanged(byTakingOutOf file: URL) -> URL?
     /// What `takeOut` would find in `current`. Changes nothing.
     func createdSince(_ file: URL, _ current: Data) -> CreatedSince
     /// What `restore` would do to the connection. Nil if it stays as it is, and if

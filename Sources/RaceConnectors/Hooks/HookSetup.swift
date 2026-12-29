@@ -169,15 +169,18 @@ public struct HookSetup: Sendable {
         }
     }
 
+    public func alsoChanged(byTakingOutOf file: URL) -> URL? {
+        guard plan.service == .codex, files.contains(file), let hooks = try? read(file).settings else { return nil }
+        return withoutApprovals(
+            beside: file, hooks: hooks, hooksPaths: CodexHookApproval.paths(of: file))?.config
+    }
+
     public func createdSince(_ file: URL, _ current: Data) -> CreatedSince {
         guard files.contains(file) else {
-            let hasApproval = files.contains { hooksFile in
-                guard CodexHookApproval.config(for: hooksFile) == file,
-                      let hooks = try? read(hooksFile).settings else { return false }
-                let paths = CodexHookApproval.paths(of: hooksFile)
-                return withoutApprovals(beside: hooksFile, hooks: hooks, hooksPaths: paths) != nil
-            }
-            return hasApproval ? .alsoOthers : .nothingOurs
+            let hooksFiles = files.filter { CodexHookApproval.config(for: $0) == file }
+            guard String(data: current, encoding: .utf8) != nil, !hooksFiles.isEmpty,
+                  hooksFiles.allSatisfy({ (try? read($0)) != nil }) else { return .cannotBeRead }
+            return hooksFiles.contains { alsoChanged(byTakingOutOf: $0) != nil } ? .alsoOthers : .nothingOurs
         }
         guard let now = Self.settings(in: current), let others = plan.removing(from: now),
               let rest = try? original(of: file, current, now) ?? Data() else { return .cannotBeRead }

@@ -27,8 +27,9 @@ final class FakeSetup: ServiceSetup {
         afterwards: SetupStatus = .connected, fails: Bool = false,
         files: [String] = ["/tmp/settings.json"], hasOldCopies: Bool = false,
         isWrongByHand: Bool = false, remark: SetupRemark? = nil, firstWait: Duration = .zero,
-        created: CreatedSince = .onlyOurs
+        created: CreatedSince = .onlyOurs, failsLate: Bool = false
     ) {
+        self.failsLate = failsLate
         self.created = created
         self.service = service
         self.remark = remark
@@ -63,7 +64,7 @@ final class FakeSetup: ServiceSetup {
             addedLines: ["  \"hooks\": {", "    \"Stop\": []", "  }"])]
     }
     func backupItems() throws -> [BackupItem] {
-        files.map { BackupItem(service: service, file: $0, data: Data("own".utf8)) }
+        files.map { BackupItem(service: service, file: $0, data: takenOut.contains($0) ? nil : Data("own".utf8)) }
     }
     var oldCopies: [BackupItem] {
         let hasThem = copies.withLock { $0 }
@@ -103,8 +104,16 @@ final class FakeSetup: ServiceSetup {
     }
     private let cleaned = OSAllocatedUnfairLock<[URL]>(initialState: [])
     var takenOut: [URL] { cleaned.withLock { $0 } }
+    /// The first part of `takeOut` works, and then it fails.
+    private let failsLate: Bool
+    func alsoChanged(byTakingOutOf file: URL) -> URL? { file == files.first && files.count > 1 ? files[1] : nil }
     func takeOut(of file: URL) throws {
         if fails { throw Failed() }
+        if failsLate {
+            cleaned.withLock { $0.append(file) }
+            state.withLock { $0.status = .notConnected }
+            throw Failed()
+        }
         cleaned.withLock { $0.append(file) }
         state.withLock { $0.status = .notConnected }
     }
