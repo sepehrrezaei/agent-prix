@@ -68,6 +68,29 @@ struct Recording {
         }
     }
 
+    /// The app has no hook for this event of Codex, and the race looks the same.
+    @Test func codexNeedsNoNewsBeforeATool() throws {
+        let connector = try #require(RaceConnectors.push.first { $0.service == .codex })
+        func race(_ events: [Recording.Event]) -> [String] {
+            var store = RaceStore(), seen: [String] = []
+            for event in events {
+                let input = HookInput(
+                    payload: event.payload, environment: event.environment, process: nil,
+                    receivedAt: Date(timeIntervalSince1970: 1_800_000_000) + event.seconds)
+                for update in connector.updates(from: input) { store.apply(update) }
+                let now = store.snapshot.agents.map { "\($0.state) \($0.helperCount ?? 0)" }.joined(separator: ", ")
+                if seen.last != now { seen.append(now) }
+            }
+            return seen
+        }
+        let names = try Recording.names.filter { $0.hasPrefix("codex-") }
+        #expect(names.count >= 7)
+        for name in names {
+            let events = try Recording.events(name)
+            #expect(race(events.filter { $0.name != "PreToolUse" }) == race(events), "\(name)")
+        }
+    }
+
     /// Claude Code and Codex send this even when nobody can be asked, so the
     /// event alone does not prove that an agent waits for a person.
     @Test(arguments: ["claude-code-nobody-asked", "codex-nobody-asked"])

@@ -842,7 +842,7 @@ import Testing
         try write(own, ".codex/hooks.json")
         try setup(.codex).connect(helper: helper)
         let ours = try ourHashes()
-        #expect(ours.count == HookPlan.codex.events.count)
+        #expect(ours.count == HookPlan.codex.events.count + HookPlan.codex.formerEvents.count)
         let stop = try #require(ours["stop"])
         let others = "model = \"x\"  # mine\n\n" + approval("stop", "sha256:other")
         let tables = ours.sorted { $0.key < $1.key }.map { event, hash in
@@ -857,6 +857,38 @@ import Testing
         try write(others + "\n" + approval("stop", at: 1, stop), ".codex/config.toml")
         try setup(.codex).remove()
         #expect(text(".codex/config.toml") == others)
+    }
+
+    /// Older versions had a hook before each tool too.
+    @Test func theHookThatCodexNoLongerNeedsGoesToo() throws {
+        let own = "model = 1\n"
+        try write(own, ".codex/config.toml")
+        let now = try setup(.codex), file = now.files[0]
+        var oldPlan = HookPlan.codex
+        oldPlan.events.insert("PreToolUse", at: 2)
+        let before = HookSetup(
+            plan: oldPlan, files: now.files, link: now.link,
+            notes: home.appending(path: "notes"), backups: home.appending(path: "backups"))
+        let hashes = CodexHookApproval.hashes(of: oldPlan, command: now.command, and: .object([]))
+        #expect(hashes.count == HookPlan.codex.events.count + 1)
+        let approvals = hashes.compactMapValues(\.first).map { approval($0.key, $0.value) }.joined(separator: "\n")
+        for way in ["remove", "restore", "only the approvals are left"] {
+            try before.connect(helper: helper)
+            try write(own + "\n" + approvals, ".codex/config.toml")
+            #expect(try json(".codex/hooks.json")["hooks"]?["PreToolUse"] != nil)
+            // It works as before, so nobody has to connect again.
+            #expect(now.status == .connected)
+            #expect(try now.createdSince(file, Data(contentsOf: file)) == .onlyOurs)
+            switch way {
+            case "remove": try now.remove()
+            case "restore": try now.takeOut(of: file)
+            default:
+                try files.removeItem(at: file)
+                try now.remove()
+            }
+            #expect(text(".codex/hooks.json") == nil && text(".codex/config.toml") == own, "\(way)")
+            #expect(!now.canRemove, "\(way)")
+        }
     }
 
     /// Whatever is not surely ours stays, to the byte.
