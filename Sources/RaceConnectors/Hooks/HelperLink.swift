@@ -10,6 +10,14 @@ public struct HelperLink: Sendable {
     /// The helper inside the running app.
     public static let bundled = Bundle.main.bundleURL.appending(path: "Contents/Helpers/\(fileName)")
 
+    /// Hooks that lead to an empty place would look connected and tell us nothing.
+    static func bundledIfThere(_ helper: URL = bundled) throws -> URL {
+        guard FileManager.default.isExecutableFile(atPath: helper.path(percentEncoded: false)) else {
+            throw HookSetup.Problem.helperIsMissing
+        }
+        return helper
+    }
+
     static let fileName = "\(AppIdentity.slug)-helper"
 
     let link: URL

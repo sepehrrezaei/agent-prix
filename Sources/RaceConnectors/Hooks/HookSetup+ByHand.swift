@@ -74,7 +74,7 @@ extension HookSetup {
     /// What is still wrong, or nothing if all is well. It changes no settings
     /// file, only the link to the helper and our notes, in our own folders.
     public func checkByHand(_ guide: HandGuide?) throws -> [String] {
-        try checkByHand(guide, helper: HelperLink.bundled)
+        try checkByHand(guide, helper: HelperLink.bundledIfThere())
     }
 
     func checkByHand(_ guide: HandGuide?, helper: URL) throws -> [String] {

@@ -612,6 +612,21 @@ import Testing
         #expect(try Data(contentsOf: file) == written)
     }
 
+    /// As when the app was started with `swift run`.
+    @Test func anAppWithoutItsHelperConnectsNothing() throws {
+        #expect(try HelperLink.bundledIfThere(helper) == helper)
+        #expect(throws: HookSetup.Problem.helperIsMissing) {
+            try HelperLink.bundledIfThere(self.home.appending(path: "Contents/Helpers/agent-prix-helper"))
+        }
+        // The tests have no helper beside them either.
+        try write(Self.settings, ".claude/settings.json")
+        let setup = try setup(.claudeCode)
+        #expect(throws: HookSetup.Problem.helperIsMissing) { try setup.connect() }
+        #expect(throws: HookSetup.Problem.helperIsMissing) { try setup.checkByHand(nil) }
+        #expect(text(".claude/settings.json") == Self.settings)
+        #expect(!files.fileExists(atPath: home.appending(path: ".agent-prix").path()))
+    }
+
     @Test func aProgramInThePlaceOfOurHelperStays() throws {
         try write("sentinel", ".agent-prix/bin/agent-prix-helper")
         try write(Self.settings, ".claude/settings.json")

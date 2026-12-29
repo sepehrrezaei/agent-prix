@@ -26,13 +26,15 @@ You can switch from the calm look to a painted race track in Settings:
 
 ## Try it without any agent
 
-You need a Mac with macOS 14 or newer, and Xcode 26 or newer. In the folder of this repository, run:
+You need a Mac with macOS 14 or newer, and Xcode 26 or newer. In Terminal, run:
 
 ```bash
+git clone https://github.com/sepehrrezaei/agent-prix.git
+cd agent-prix
 swift run RaceApp --demo --open-panel
 ```
 
-The first start takes a few minutes to build. A made-up race opens from the menu bar. It reads and changes nothing of your agents. Press Control and C in Terminal to stop it. Add `--colourful` for the painted track.
+The first start takes a few minutes to build. A made-up race opens from the menu bar. It reads and changes nothing of your agents, and cannot connect them. For that, install the app. Press Control and C in Terminal to stop it. Add `--colourful` for the painted track.
 
 ## Install
 
@@ -63,6 +65,7 @@ Local models from Ollama, LM Studio and llama.cpp can be added in Settings. They
 - **Claude's separate weekly limit for one model.** Claude Code's [status line](https://code.claude.com/docs/en/statusline) reports only the 5-hour limit and the total weekly limit.
 - **Agents that run in the cloud or on another computer.** The app only sees this Mac.
 - **A local model at an unusual address.** Claude Code then counts as using your Claude subscription. Only Ollama and LM Studio at their usual addresses are recognised.
+- **A settings folder that only your shell knows.** If you set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` there, an app opened from Finder does not see it.
 
 Which event means what is in [docs/recorded-events.md](docs/recorded-events.md).
 
@@ -147,6 +150,10 @@ A name after `--demo` picks another situation: `nine-agents`, `every-state`, `ev
 | `Sources/RaceStatus` | A command that prints every agent and limit |
 
 The app's name is set only in `Sources/RaceCore/AppIdentity.swift`.
+
+## Contributing
+
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how, and what never to put into a public issue. Report a security problem privately, as [SECURITY.md](SECURITY.md) explains.
 
 ## Credits and licence
 

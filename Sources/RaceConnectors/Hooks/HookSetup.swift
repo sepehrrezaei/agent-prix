@@ -16,6 +16,8 @@ public struct HookSetup: Sendable {
         case changedStatusLine(URL)
         /// We could not add our hooks and be sure to get them out exactly again.
         case cannotGoBack(URL)
+        /// The app was started with `swift run`, without the bundle that holds the helper.
+        case helperIsMissing
         /// There is a file that is not ours where our helper has to be.
         case placeIsTaken(URL)
         /// Such as in a folder that is locked. The file stays as it was.
