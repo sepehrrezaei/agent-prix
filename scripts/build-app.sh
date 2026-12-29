@@ -40,6 +40,9 @@ for program in "${programs[@]}"; do
 done
 # The font. Saira.swift looks for it here.
 cp -R "$bin/Race_RaceScreens.bundle" "$app/Contents/Resources/"
+# For Finder and notifications. Drawn in Icon/AppIcon.svg, and simpler in
+# AppIcon-32.svg and AppIcon-16.svg, for 32 and 16 pixels.
+cp Icon/AppIcon.icns "$app/Contents/Resources/"
 # The licences of the reused code ask for their text in every copy.
 cp LICENSE CREDITS.md "$app/Contents/Resources/"
 
@@ -49,6 +52,7 @@ plutil -insert CFBundleName -string "$name" "$plist"
 plutil -insert CFBundleDisplayName -string "$name" "$plist"
 plutil -insert CFBundleIdentifier -string "$bundle_id" "$plist"
 plutil -insert CFBundleExecutable -string "$slug" "$plist"
+plutil -insert CFBundleIconFile -string AppIcon "$plist"
 plutil -insert CFBundlePackageType -string APPL "$plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$plist"
 plutil -insert CFBundleVersion -string "$version" "$plist"
