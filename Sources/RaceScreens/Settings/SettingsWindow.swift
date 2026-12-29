@@ -12,6 +12,7 @@ public final class SettingsWindow: NSObject, NSWindowDelegate {
     private let onLook: () -> Void
     private let notificationsAreOff: () async -> Bool
     private let localServers: LocalServerInfo
+    private let canOpenAtLogin: Bool
     private var window: NSWindow?
     private(set) var model: SetupModel?
 
@@ -20,12 +21,13 @@ public final class SettingsWindow: NSObject, NSWindowDelegate {
     ///   - connect: Opens the window that connects agents, with only these switched on.
     ///   - onLook: Called when the connections may have changed.
     ///   - notificationsAreOff: Whether the user switched them off for this app in System Settings.
+    ///   - canOpenAtLogin: False in a demo. The Mac keeps this setting, so it would outlive the demo.
     public init(
         settings: SettingsStore, setups: @autoclosure @escaping @Sendable () -> [any ServiceSetup],
         backup: any SettingsBackup, connect: @escaping ([ServiceID]) -> Void,
         onLook: @escaping () -> Void = {},
         notificationsAreOff: @escaping () async -> Bool,
-        localServers: LocalServerInfo
+        localServers: LocalServerInfo, canOpenAtLogin: Bool = true
     ) {
         self.settings = settings
         self.setups = setups
@@ -34,6 +36,7 @@ public final class SettingsWindow: NSObject, NSWindowDelegate {
         self.onLook = onLook
         self.notificationsAreOff = notificationsAreOff
         self.localServers = localServers
+        self.canOpenAtLogin = canOpenAtLogin
     }
 
     /// Opens the window on General, or brings it to the front.
@@ -61,7 +64,7 @@ public final class SettingsWindow: NSObject, NSWindowDelegate {
         // Always the calm look, whatever the panel uses.
         let view = SettingsView(
             settings: settings, setup: model,
-            login: LoginItemModel(.system), connect: connect,
+            login: canOpenAtLogin ? LoginItemModel(.system) : nil, connect: connect,
             notificationsAreOff: notificationsAreOff, localServers: localServers)
             .environment(\.look, .calm)
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))

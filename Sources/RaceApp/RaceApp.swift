@@ -36,7 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onLook: { [weak self] in self?.lookForConnections() },
         notificationsAreOff: { [weak self] in await self?.notifier?.isSwitchedOff() ?? false },
         localServers: LocalServerInfo(
-            status: { [localModels] in localModels.status(of: $0) }, isInstalled: LocalModels.isInstalled))
+            status: { [localModels] in localModels.status(of: $0) }, isInstalled: LocalModels.isInstalled),
+        canOpenAtLogin: demo == nil)
     private let localModels = LocalModels()
     /// Only for real agents, so the demo sends nothing.
     private var notifier: Notifier?

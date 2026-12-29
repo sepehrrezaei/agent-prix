@@ -13,7 +13,8 @@ struct SettingsView: View {
 
     var settings: SettingsStore
     var setup: SetupModel
-    var login: LoginItemModel
+    /// Nil in a demo, which then does not show the switch.
+    var login: LoginItemModel?
     /// See `SettingsWindow`.
     var connect: ([ServiceID]) -> Void
     var notificationsAreOff: () async -> Bool
@@ -51,7 +52,7 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { change in
             // Our panel, a sheet and a file window change nothing by opening.
             guard let window = change.object as? NSWindow, !(window is NSPanel), !window.isSheet else { return }
-            login.look()
+            login?.look()
             Task {
                 showsNotificationsAreOff = await notificationsAreOff()
                 await setup.look()
@@ -90,7 +91,7 @@ struct SettingsView: View {
 
 private struct GeneralPage: View {
     @Bindable var settings: SettingsStore
-    @Bindable var login: LoginItemModel
+    var login: LoginItemModel?
 
     var body: some View {
         HStack(spacing: 14) {
@@ -125,10 +126,20 @@ private struct GeneralPage: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            SettingsLine()
-            SettingsRow("Open at login", note: login.note) {
-                SettingsSwitch("Open at login", isOn: $login.isOn)
+            if let login {
+                SettingsLine()
+                LoginRow(login: login)
             }
+        }
+    }
+}
+
+private struct LoginRow: View {
+    @Bindable var login: LoginItemModel
+
+    var body: some View {
+        SettingsRow("Open at login", note: login.note) {
+            SettingsSwitch("Open at login", isOn: $login.isOn)
         }
     }
 }

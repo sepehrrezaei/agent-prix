@@ -627,6 +627,21 @@ import Testing
         #expect(!files.fileExists(atPath: home.appending(path: ".agent-prix").path()))
     }
 
+    /// The tests have no helper beside them, like an app started with `swift run`.
+    @Test func aRestoreWithoutOurHelperLeavesTheLinkAlone() throws {
+        let path = ".claude/settings.json"
+        try write(Self.settings, path)
+        let setup = try setup(.claudeCode), file = setup.files[0]
+        try setup.connect(helper: helper)
+        let connected = try Data(contentsOf: file)
+        try setup.remove()
+        try setup.restore(connected, to: file, replacing: Data(Self.settings.utf8))
+        #expect(try Data(contentsOf: file) == connected)
+        let link = HelperLink(folder: home.appending(path: ".agent-prix")).link.path()
+        #expect(try files.destinationOfSymbolicLink(atPath: link) == helper.path())
+        #expect(setup.status == .connected)
+    }
+
     @Test func aProgramInThePlaceOfOurHelperStays() throws {
         try write("sentinel", ".agent-prix/bin/agent-prix-helper")
         try write(Self.settings, ".claude/settings.json")

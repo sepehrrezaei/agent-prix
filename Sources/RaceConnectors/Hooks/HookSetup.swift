@@ -161,8 +161,11 @@ public struct HookSetup: Sendable {
     public func restore(_ data: Data, to file: URL, replacing current: Data?) throws {
         guard filesToBackUp.contains(file) else { throw Problem.cannotWrite(file) }
         // The backup can be from a time with our hooks, and these need the helper.
-        if let settings = Self.settings(in: data), let others = plan.removing(from: settings), others != settings {
-            try link.update(to: HelperLink.bundled)
+        // A copy of the app without one leaves the link alone: it can lead to the
+        // helper of the installed app.
+        if let settings = Self.settings(in: data), let others = plan.removing(from: settings), others != settings,
+           let helper = try? HelperLink.bundledIfThere() {
+            try link.update(to: helper)
         }
         try write(data, to: file, expecting: current)
     }
