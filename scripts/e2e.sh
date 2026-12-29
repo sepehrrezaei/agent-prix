@@ -41,6 +41,7 @@ mkdir -p "$source/scripts"
 identity=Sources/RaceCore/AppIdentity.swift
 rsync -a --delete --exclude /RaceCore/AppIdentity.swift Sources/ "$source/Sources/"
 rsync -a --delete Tests/ "$source/Tests/"
+rsync -a --delete Icon/ "$source/Icon/"
 cp Package.swift LICENSE CREDITS.md "$source/"
 cp scripts/build-app.sh "$source/scripts/"
 sed -e "s/\(displayName = \)\".*\"/\1\"$name\"/" -e "s/\(slug = \)\".*\"/\1\"$slug\"/" \
