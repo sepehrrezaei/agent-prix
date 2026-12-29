@@ -41,9 +41,11 @@ done
 # The font. Saira.swift looks for it here.
 cp -R "$bin/Race_RaceScreens.bundle" "$app/Contents/Resources/"
 # For Finder and notifications. Drawn in Icon/AppIcon.svg, and simpler in
-# AppIcon-32.svg and AppIcon-16.svg, for 32 and 16 pixels. After a change, save
-# them from a browser as PNG files with a clear background, in a folder
-# AppIcon.iconset with Apple's file names, and run iconutil -c icns on it.
+# AppIcon-32.svg for 32 pixels. After a change, save them from a browser as PNG
+# files with a clear background, in a folder AppIcon.iconset with Apple's file
+# names, and run iconutil -c icns on it. Leave out icon_16x16.png and
+# icon_32x32.png: with them, macOS 27 draws a grey frame around the icon on
+# screens that are not Retina.
 cp Icon/AppIcon.icns "$app/Contents/Resources/"
 # The licences of the reused code ask for their text in every copy.
 cp LICENSE CREDITS.md "$app/Contents/Resources/"
