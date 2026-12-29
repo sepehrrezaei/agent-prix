@@ -38,13 +38,21 @@ The first start takes a few minutes to build. A made-up race opens from the menu
 
 ## Install
 
-Build the app, put it in the Applications folder and open it:
+There are two ways, and [the guide](docs/installing.md) has all steps.
+
+**Download it.** Take the zip file from the [latest release](https://github.com/sepehrrezaei/agent-prix/releases/latest) and drag the app to your Applications folder. Your Mac blocks it the first time, because Apple has not checked it. [The guide](docs/installing.md#download-the-app) says how to allow it.
+
+**Build it yourself,** with Xcode 26 or newer and without that warning:
 
 ```bash
+git clone https://github.com/sepehrrezaei/agent-prix.git
+cd agent-prix
 ./scripts/install.sh
 ```
 
-Then choose "Connect my agents". To update, run `git pull` and the same command again. Your settings and connections stay. There is no normal download yet, see [docs/installing.md](docs/installing.md).
+If you have the code already, only the last line is needed. To update, run `git pull` and `./scripts/install.sh` again.
+
+Then choose "Connect my agents". You sign in nowhere: the app uses the agents on your Mac, with the accounts you already use there. An update keeps your settings and connections.
 
 ## What works
 
@@ -134,6 +142,7 @@ swift run RaceStatus --watch
 A name after `--demo` picks another situation: `nine-agents`, `every-state`, `every-tank`, `empty-tank`, `no-agents`, `six-driving` or `six-standing`.
 
 - `scripts/build-app.sh` only builds the app, into `dist/`.
+- `scripts/build-release.sh` makes the download for a release. See [docs/making-a-release.md](docs/making-a-release.md).
 - `scripts/record-demo.sh` draws the pictures above again.
 - `scripts/measure-cpu.sh` measures how much of the processor the app uses. The results are in [docs/processor-use.md](docs/processor-use.md).
 - [docs/test-coverage.md](docs/test-coverage.md) lists what is tested and what is not.

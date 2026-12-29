@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds the menu bar app into dist/. The name comes from AppIdentity.swift.
 # VERSION=1.2.3 in front of the command gives it another version.
+# SIGN_WITH="Apple Development" signs it with your own certificate, see
+# docs/installing.md. RELEASE=1 makes it for all Macs, see build-release.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${VERSION:-0.1.0}
@@ -16,16 +18,30 @@ if [ -z "$name" ] || [ -z "$slug" ] || [ -z "$bundle_id" ]; then
     exit 1
 fi
 
-swift build -c release
-bin=$(swift build -c release --show-bin-path)
+machines=$(uname -m)
+if [ -n "${RELEASE:-}" ]; then machines="arm64 x86_64"; fi
 app="dist/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
-cp "$bin/RaceApp" "$app/Contents/MacOS/$slug"
-cp "$bin/RaceHelper" "$app/Contents/Helpers/$slug-helper"
-cp "$bin/RaceStatus" "$app/Contents/Helpers/$slug-status"
-# The service icons. ServiceIcon.swift looks for them here.
+programs=("$app/Contents/MacOS/$slug" "$app/Contents/Helpers/$slug-helper" "$app/Contents/Helpers/$slug-status")
+for machine in $machines; do
+    swift build -c release --arch "$machine"
+    bin=$(swift build -c release --arch "$machine" --show-bin-path)
+    cp "$bin/RaceApp" "${programs[0]}-$machine"
+    cp "$bin/RaceHelper" "${programs[1]}-$machine"
+    cp "$bin/RaceStatus" "${programs[2]}-$machine"
+done
+# One program that holds the version for each kind of processor.
+for program in "${programs[@]}"; do
+    lipo -create "$program"-* -output "$program"
+    rm "$program"-*
+    # The notes for debugging name the folders of the Mac that built it.
+    if [ -n "${RELEASE:-}" ]; then strip -S "$program"; fi
+done
+# The font. Saira.swift looks for it here.
 cp -R "$bin/Race_RaceScreens.bundle" "$app/Contents/Resources/"
+# The licences of the reused code ask for their text in every copy.
+cp LICENSE CREDITS.md "$app/Contents/Resources/"
 
 plist="$app/Contents/Info.plist"
 plutil -create xml1 "$plist"
@@ -42,8 +58,9 @@ plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking": true}' 
 # Menu bar only: no Dock icon.
 plutil -insert LSUIElement -bool true "$plist"
 
-# Signed for this Mac only. Signing for other Macs is F3 (#33), see docs/installing.md.
-codesign --force --sign - "$app/Contents/Helpers/$slug-helper"
-codesign --force --sign - "$app/Contents/Helpers/$slug-status"
-codesign --force --sign - "$app"
+# Without a certificate ("-") nobody vouches for the app, so another Mac blocks
+# a downloaded copy at first. docs/installing.md says how to open it.
+for program in "${programs[1]}" "${programs[2]}" "$app"; do
+    codesign --force --sign "${SIGN_WITH:--}" "$program"
+done
 echo "$app"

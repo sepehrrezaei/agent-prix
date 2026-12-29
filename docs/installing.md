@@ -1,40 +1,80 @@
-# Installing and updating
+# Installing Agent Prix
 
-Today people build the app from the code, with `./scripts/install.sh`. A normal download needs decisions from Sepehr first (issue #33).
+You need a Mac with macOS 14 or newer. There are two ways, and both are free.
 
-## What works now
-
-- One command builds the app, puts it in the Applications folder and opens it. The same command updates it.
-- An update keeps the settings and the connected agents. The hooks call a fixed place, `~/.agent-prix/bin/agent-prix-helper`, so their text stays the same and Codex does not ask for approval again.
-- `scripts/test-install.sh` checks this whenever GitHub runs the checks: it installs a version, updates it, and moves the app to another folder. It uses the real home folder, so it is meant for GitHub Actions.
-- `scripts/test-install-files.sh` is safe on a Mac in use. It checks how files are placed, replaced and put back after a failure, inside a throwaway folder that it cannot write outside of. It never starts the app.
-
-**Not tested since the last changes to the installer:** that the real app quits and starts again during an update, and that the settings and connected agents still work after it. GitHub has started no checks since 27 December 2026. The first version of the installer passed `scripts/test-install.sh`. The later changes are about how files are put in place and how the script waits for the app to quit. Run that test again as soon as GitHub starts checks.
-
-## What a download needs
-
-An app that is built on one Mac and downloaded on another gets a security warning, unless Apple has checked it ("notarized"). That check needs a paid [Apple Developer Program](https://developer.apple.com/programs/) membership, 99 US dollars a year.
-
-| Way | Cost | What people get |
+| | Download the app | Build it yourself |
 |---|---|---|
-| Stay with building from the code | Nothing | They need Xcode. No warning. Updates by hand |
-| Notarized download | 99 US dollars a year | A normal download, a Homebrew install and automatic updates |
+| You need | Nothing else | Xcode 26 or newer, free in the App Store |
+| Warning from your Mac | Yes, once for each version | No |
+| To update | Download the new version | One command |
 
-**Recommended:** stay with building from the code until a few people have asked for the app, and then pay for the membership. A download without Apple's check is not worth offering: Homebrew [turns off apps that fail this check](https://brew.sh/2025/11/12/homebrew-5.0.0) in its official list from September 2026, and people would have to switch off a warning by hand.
+**Why the download gives a warning:** Apple checks apps only for developers who pay for a membership, and this app has none. So your Mac cannot tell who made it or whether it is safe. Open it only if you trust this project. If you don't want to decide that, read the code and build it yourself.
 
-## Steps after Sepehr chooses the notarized download
+## Download the app
 
-Sepehr has to do these, because they need the account, a payment or a private key:
+1. **Download** the file that ends in `.zip` from the [latest release](https://github.com/sepehrrezaei/agent-prix/releases/latest). You can [check that it arrived unchanged](#check-the-file) before you go on. If it is still a zip file in your Downloads folder, double-click it.
+2. **Drag Agent Prix to your Applications folder** before you open it. From the Downloads folder, your Mac runs it from a temporary place, and your agents lose the connection to it.
+3. **Open it.** Your Mac says "Agent Prix" Not Opened, because Apple could not verify it. Choose **Done**. **Don't choose "Move to Trash",** although that is the blue button. On an older macOS, the other button can be OK or Cancel.
+4. **Allow it:** open System Settings, choose Privacy & Security and scroll down to Security. Beside the line about Agent Prix, choose **Open Anyway**. The button is there for [about an hour](https://support.apple.com/guide/mac-help/mh40616/mac) after step 3.
+5. **Confirm.** Your Mac asks once more whether you want to open it. "Move to Trash" is the blue button here too, so choose **Open Anyway** below it. If it asks for your password or Touch ID, give it.
 
-- [ ] Join the Apple Developer Program, and make a "Developer ID Application" certificate
-- [ ] Run Sparkle's [`generate_keys`](https://sparkle-project.github.io/documentation/) once. The private key stays in the keychain and is never put in the repository
-- [ ] Add the certificate, the key and a notarization login as secrets of the repository
-- [ ] Make the repository public (issue #32), because downloads from a private one need a login
+After that, it opens like any other app. It has no window in the Dock: look for its icon in the menu bar.
 
-Then these can be built:
+**If there is no "Open Anyway":** open the app again and look right after that. On a Mac from your work or school, the administrator can have turned this off. Then build the app yourself, if you are allowed to. Don't turn off the check for all apps, as some websites advise. That also lets harmful apps through.
 
-- [ ] Sign with the certificate and send the app to Apple's check, in `scripts/build-app.sh`
-- [ ] Build for Apple and Intel processors
-- [ ] A GitHub Actions run that publishes a release for a version tag
-- [ ] [Sparkle](https://sparkle-project.org/) in the app. It asks people before it looks for updates by itself, and this will be the app's first contact with the internet, so the README and the first window must say so
-- [ ] A Homebrew list of our own. The [official one](https://docs.brew.sh/Acceptable-Casks) also asks that an app is already well known
+These steps were tried on macOS 27.2. On an older macOS, the words can differ.
+
+**To update:** quit Agent Prix, and do the same steps with the new version. Choose "Replace" when Finder asks. Your settings and connected agents stay. The app does not look for new versions by itself.
+
+### Check the file
+
+Before step 2, run this in Terminal and compare the result with the number on the release page:
+
+```bash
+shasum -a 256 ~/Downloads/Agent-Prix-*.zip
+```
+
+It shows that the file arrived unchanged, and not that the app is safe.
+
+**If Terminal says "No such file",** Safari has unpacked the file and moved the zip to the Trash. In Safari's settings, under General, switch off "Open safe files after downloading". Then download it again.
+
+## Build it yourself
+
+1. Install Xcode from the App Store and open it once.
+2. In Terminal, run:
+
+   ```bash
+   git clone https://github.com/sepehrrezaei/agent-prix.git
+   cd agent-prix
+   ./scripts/install.sh
+   ```
+
+This builds the app, puts it in your Applications folder and opens it. The first time takes a few minutes. If you may not change that folder, add another one: `./scripts/install.sh ~/Applications`.
+
+**To update,** run `git pull` and `./scripts/install.sh` in the same folder. Your settings and connected agents stay.
+
+**If the build fails** although Xcode is installed, Terminal may still use older tools. This makes it use Xcode: `sudo xcode-select -s /Applications/Xcode.app`.
+
+### Sign it with your own Apple Account
+
+You can skip this. Without it, the app works on your Mac too. Signing with your account tells your Mac that each new build is the same app, so what you allowed is more likely to stay allowed after an update. A free Apple Account is enough.
+
+1. In Xcode, open Settings, then Accounts, and add your Apple Account.
+2. Select your account, choose **Manage Certificates**, then **+** and **Apple Development**.
+3. Install the app like this, also when you update:
+
+   ```bash
+   SIGN_WITH="Apple Development" ./scripts/install.sh
+   ```
+
+If your Mac asks whether `codesign` may use your key, enter your Mac's password and choose "Always Allow". If it says that the name is ambiguous, you have more than one certificate. `security find-identity -v -p codesigning` lists them. Use the long code in front of one of them instead of `Apple Development`.
+
+**Keep this copy for yourself.** It holds the name of your certificate, which can include your email address. Other Macs would still block it.
+
+## Connect your agents
+
+Open the app from the menu bar and choose "Connect my agents". You don't sign in to Agent Prix. It uses the Claude Code, Codex and Antigravity that are already on your Mac, with the accounts you use there. The [README](../README.md#what-it-changes-on-your-mac) says which files it changes.
+
+## Remove it
+
+Choose "Remove connections" in Settings, under Teams. Then quit the app and delete it. The [README](../README.md#what-it-changes-on-your-mac) names the two folders that are left.
