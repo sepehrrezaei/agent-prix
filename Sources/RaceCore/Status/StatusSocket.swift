@@ -6,7 +6,7 @@ import os
 public final class StatusServer: Sendable {
     private let path: String
     private let queue = DispatchQueue(label: "\(AppIdentity.slug).status-server")
-    private let source = OSAllocatedUnfairLock<(any DispatchSourceRead)?>(uncheckedState: nil)
+    private let source = OSAllocatedUnfairLock<(source: any DispatchSourceRead, listener: UpdateServer.Listener)?>(uncheckedState: nil)
 
     public init(path: String) {
         self.path = path
@@ -16,7 +16,8 @@ public final class StatusServer: Sendable {
 
     /// `snapshot` runs on a background queue.
     public func start(snapshot: @escaping @Sendable () -> RaceSnapshot) throws {
-        let fd = try UpdateServer.listen(at: path)
+        let listener = try UpdateServer.listen(at: path)
+        let fd = listener.fd
         let new = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         new.setEventHandler {
             let caller = accept(fd, nil, nil)
@@ -26,15 +27,15 @@ public final class StatusServer: Sendable {
             Self.answer(caller, with: snapshot())
         }
         new.setCancelHandler { close(fd) }
-        source.withLockUnchecked { $0 = new }
+        source.withLockUnchecked { $0 = (new, listener) }
         new.activate()
     }
 
     public func stop() {
         source.withLockUnchecked { source in
             guard let old = source else { return }
-            unlink(path)
-            old.cancel()
+            old.listener.removeSocket()
+            old.source.cancel()
             source = nil
         }
     }

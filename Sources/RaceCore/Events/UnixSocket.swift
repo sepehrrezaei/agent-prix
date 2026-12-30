@@ -7,6 +7,8 @@ import Foundation
 public enum SocketError: Error, Equatable {
     case system(call: String, errno: Int32)
     case pathTooLong
+    /// A file, folder or symbolic link occupies the socket path.
+    case pathOccupied(String)
     /// The folder is a link, or belongs to another user.
     case unsafeFolder
     /// Another copy of the app already listens here.
