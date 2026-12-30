@@ -105,10 +105,66 @@ private func event(_ session: String, _ kind: AgentEvent.Kind = .working) -> Con
         #expect(throws: SocketError.alreadyRunning) { try UpdateServer(path: test.path).start { _ in } }
     }
 
+    @Test func preservesOrdinaryFilesAtStartAndStop() throws {
+        let test = TestServer()
+        let file = URL(filePath: test.path)
+        let contents = Data("keep me".utf8)
+        try test.start()
+        try FileManager.default.removeItem(at: file)
+        try contents.write(to: file)
+        test.server.stop()
+        #expect(try Data(contentsOf: file) == contents)
+        #expect(throws: SocketError.self) { try test.start() }
+        #expect(try Data(contentsOf: file) == contents)
+    }
+
+    @Test func simultaneousStartsKeepOneReachableListener() async throws {
+        let test = TestServer()
+        let servers = (0..<8).map { _ in UpdateServer(path: test.path) }
+        defer { servers.forEach { $0.stop() } }
+        let (stream, received) = AsyncStream<Int>.makeStream()
+        let winners = try await withThrowingTaskGroup(of: Int?.self) { group in
+            for (index, server) in servers.enumerated() {
+                group.addTask {
+                    do {
+                        try server.start { _ in received.yield(index) }
+                        return index
+                    } catch SocketError.alreadyRunning { return nil }
+                }
+            }
+            var started: [Int] = []
+            for try await index in group {
+                if let index { started.append(index) }
+            }
+            return started
+        }
+        try #require(winners.count == 1)
+        try #require(UpdateSender.send([event("winner")], to: test.path))
+        var iterator = stream.makeAsyncIterator()
+        #expect(await iterator.next() == winners.first)
+    }
+
+    @Test func callbackCanStopBeforeTheNextUpdate() async throws {
+        let test = TestServer()
+        let (stream, received) = AsyncStream<ConnectorUpdate>.makeStream()
+        try test.server.start { [weak server = test.server] update in
+            server?.stop()
+            received.yield(update)
+        }
+        try #require(UpdateSender.send([event("first"), event("second")], to: test.path))
+        var iterator = stream.makeAsyncIterator()
+        #expect(await iterator.next() == event("first"))
+        test.server.stop() // Wait for the callback queue to drain.
+        received.finish()
+        #expect(await iterator.next() == nil)
+        #expect(!FileManager.default.fileExists(atPath: test.path))
+    }
+
     @Test func startsAgainAfterACrash() async throws {
         let test = TestServer()
         try FileManager.default.createDirectory(atPath: test.folder, withIntermediateDirectories: false)
-        try Data().write(to: URL(filePath: test.path))
+        let abandoned = try UpdateServer.listen(at: test.path)
+        close(abandoned.fd)
         try test.start()
         #expect(UpdateSender.send([event("a")], to: test.path))
         #expect(await test.next(1) == [event("a")])
