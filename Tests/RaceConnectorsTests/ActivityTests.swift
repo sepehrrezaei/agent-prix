@@ -163,6 +163,26 @@ import Testing
             """) == [.finished])
     }
 
+    @Test(arguments: ["PostInvocation", "PreInvocation", "PreToolUse", "PostToolUse"])
+    func parentActivityAfterHelperStop(hook: String) {
+        var store = RaceStore()
+        func send(_ name: String, at time: Double, helper: Bool = false) {
+            let session = helper ? "h" : "a"
+            let json = """
+            {"conversationId":"\(session)","rootConversationId":"a","hookEventName":"\(name)","fullyIdle":\(helper)}
+            """
+            let input = HookInput(payload: Data(json.utf8), environment: [:], receivedAt: start + time)
+            for update in AntigravityActivity().updates(from: input) { store.apply(update) }
+        }
+        send("PreInvocation", at: 0)
+        send("SessionStart", at: 1, helper: true)
+        send("Stop", at: 15.30, helper: true)
+        send(hook, at: 15.34)
+        send("Stop", at: 15.56)
+        store.advance(to: start + 21) { _ in true }
+        #expect(store.snapshot.agents.first?.state == (hook == "PostInvocation" ? .finished : .working))
+    }
+
     @Test func antigravityKeepsWorkingInTheBackground() throws {
         func stop(_ fields: String) throws -> [AgentEvent.Kind] {
             try kinds("antigravity", #"{"conversationId":"a","hookEventName":"Stop",\#(fields)}"#)

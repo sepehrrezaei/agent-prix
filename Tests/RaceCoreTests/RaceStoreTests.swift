@@ -557,6 +557,15 @@ private struct Race {
         #expect(race.worked(at: midnight + 99) == 20)
     }
 
+    @Test func workCountsAfterCorrectingTheDay() {
+        var race = Race()
+        race.wait(until: 86_400)
+        race.wait(until: 0)
+        race.send(.working, at: 1)
+        #expect(race.worked(at: 11) == 10)
+        #expect(race.store.workLog(at: Race.noon + 11).entries.first?.seconds == 10)
+    }
+
     @Test func firstNewsFromYesterdayCountsOnlyToday() {
         var race = Race()
         let midnight: TimeInterval = 43_200
@@ -604,11 +613,12 @@ private struct Race {
         #expect(race.car() == nil)
     }
 
-    @Test func appearingDoesNotExtendAnEmptyParkedCarsStay() throws {
+    @Test(arguments: [AgentEvent.Kind.appeared, .helperStarted(id: "h"), .helperFinished(id: "h")])
+    func appearingDoesNotExtendAnEmptyParkedCarsStay(news: AgentEvent.Kind) throws {
         var race = Race()
         try report(0, to: &race, at: 0)
         race.send(.appeared, at: 10)
-        race.send(.appeared, at: 800)
+        race.send(news, at: 800)
         race.wait(until: 910)
         #expect(race.car() == nil)
     }

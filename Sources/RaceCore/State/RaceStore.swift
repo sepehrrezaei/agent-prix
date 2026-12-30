@@ -61,6 +61,15 @@ public struct RaceStore: Sendable {
     /// `isRunning` says whether the process of an agent still runs. An agent whose
     /// process is not known never counts as stopped.
     public mutating func advance(to now: Date, isRunning: (RunningProcess) -> Bool) {
+        // Only a clock tick can move the day back. A late event cannot.
+        if let today, now < today {
+            self.today = calendar.startOfDay(for: now)
+            workedBefore = [:]
+            entries = entries.filter(\.value.isOnTrack)
+            for id in entries.keys {
+                entries[id]?.correctDay(at: now)
+            }
+        }
         startNewDayIfNeeded(at: now)
         let rules = self
         for id in entries.keys {
@@ -263,19 +272,19 @@ private struct Entry: Sendable {
     mutating func apply(_ event: AgentEvent, entersTrack: Bool, helperGrace: TimeInterval) {
         let asker = event.helper.map(Asker.helper) ?? .agent
         let isOwnNews = event.helper == nil
+        let wasParked = ownState == .parked
         // News from a helper can be older than the last news of its parent.
         let time = lastNews
         // It works again, or says itself how it ended.
         let recentHelper = lastHelperEnded.map { abs(event.time.timeIntervalSince($0)) <= helperGrace } ?? false
         if event.sender == .agent {
             finishesWithHelpers = false
-            lastHelperEnded = nil
+            // PostInvocation precedes Stop even when no new work began.
+            if event.endedInvocation != true { lastHelperEnded = nil }
         }
 
         switch event.kind {
         case .appeared:
-            // A repeated appearance must not restart the parked car's timer.
-            if !entersTrack, ownState == .parked, shownBeforeEmpty != nil { return }
             // Some services also send this in the middle of work.
             // After a lost signal nobody knows whether it still works.
             if entersTrack || agent.state == .noSignal { ownState = .parked }
@@ -331,6 +340,9 @@ private struct Entry: Sendable {
 
         isOnTrack = true
         agent.helperCount = helpers?.count
+        // Keep the original parking deadline while fuel hides the parked state.
+        if waiting.isEmpty, ownState == .parked, agent.state == .outOfFuel,
+           !entersTrack, wasParked { return }
         show(waiting.isEmpty ? ownState : .needsYou, at: time, restart: entersTrack)
     }
 
@@ -434,6 +446,11 @@ private struct Entry: Sendable {
         default:
             break
         }
+    }
+
+    mutating func correctDay(at now: Date) {
+        countedUntil = nil
+        agent.workedToday = WorkTime(runningSince: agent.workedToday.runningSince == nil ? nil : now)
     }
 
     mutating func startNewDay(at midnight: Date) {

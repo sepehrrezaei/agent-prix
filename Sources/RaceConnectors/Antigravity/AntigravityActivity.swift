@@ -31,6 +31,7 @@ public struct AntigravityActivity: PushConnector {
             limitGroup: model.flatMap(Self.limitGroup),
             process: input.process
         )
+        if payload.text("hookEventName") == "PostInvocation" { event.endedInvocation = true }
         if model != nil, event.limitGroup == nil { event.clearsLimitGroup = true }
         switch kind {
         case .helperStarted, .helperFinished: event.helper = nil
