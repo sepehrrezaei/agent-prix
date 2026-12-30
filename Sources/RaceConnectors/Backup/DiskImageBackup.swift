@@ -42,7 +42,7 @@ public struct DiskImageBackup: SettingsBackup {
         }
         if replacing {
             // The Mac would show the old one again when someone opens the new one.
-            guard !isOpen(place) else { throw Problem.oldOneIsOpen }
+            guard try !isOpen(place) else { throw Problem.oldOneIsOpen }
         } else if FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) {
             throw Problem.placeIsTaken
         }
@@ -138,7 +138,7 @@ public struct DiskImageBackup: SettingsBackup {
         let name = "\(AppIdentity.displayName) backup"
         let size = "\(megabytes)m"
         if usesDiskImages {
-            try run(["image", "create", "blank", "--encrypt", "--stdinpassphrase", "--fs", "APFS",
+            try run(["image", "create", "blank", "--format", "RAW", "--encrypt", "--stdinpassphrase", "--fs", "APFS",
                      "--size", size, "--volumeName", name, image], password: password, modern: true)
         } else {
             try run(["create", "-size", size, "-fs", "HFS+", "-volname", name,
@@ -182,10 +182,10 @@ public struct DiskImageBackup: SettingsBackup {
     /// The user has it open in Finder.
     // diskutil image info takes one image and can prompt for its password.
     // Keep hdiutil for the mounted-image list and password-free encryption check.
-    private func isOpen(_ image: URL) -> Bool {
+    private func isOpen(_ image: URL) throws -> Bool {
         let output = Pipe()
-        guard (try? run(["info"], output: output)) != nil,
-              let words = try? output.fileHandleForReading.readToEnd() else { return false }
+        try run(["info"], output: output)
+        guard let words = try output.fileHandleForReading.readToEnd(), !words.isEmpty else { throw Problem.failed }
         let open = String(decoding: words, as: UTF8.self).split(separator: "\n").compactMap { line in
             line.hasPrefix("image-path") ? line.split(separator: ":", maxSplits: 1).last : nil
         }.map { URL(filePath: $0.trimmingCharacters(in: .whitespaces)).resolvingSymlinksInPath().path() }
