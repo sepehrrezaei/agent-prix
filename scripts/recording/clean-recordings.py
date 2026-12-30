@@ -15,7 +15,6 @@ import collections
 import glob
 import json
 import os
-import re
 import sys
 
 EVENTS = {
@@ -30,11 +29,12 @@ TOOLS = {
 }
 AGENTS = {"default", "Explore", "general-purpose", "Plan", "research"}
 # A person can give a local model any name.
-MODEL = re.compile(r"(claude|gemini|gpt)-[a-z0-9.-]{1,40}")
+# Keep only the exact names reviewed in the checked-in fixtures.
+MODEL = {"claude-haiku-5-5", "gemini-helium-high", "gemini-helium-low", "gpt-6.3-astra"}
 
 ID, LOG, FOLDER, TEXT, PLAIN = "id", "log", "folder", "text", "plain"
 
-# What to do with each field. A set or a pattern holds the values that are kept,
+# What to do with each field. A set holds the values that are kept,
 # and PLAIN means numbers, true and false. A dictionary describes the fields
 # inside, and a list with one entry describes every entry.
 FIELDS = {
@@ -80,6 +80,7 @@ LEFT_OUT = object()
 
 class Cleaner:
     def __init__(self):
+        self.removed_models = set()
         self.ids, self.start, self.unknown = {}, None, set()
 
     def value(self, rule, value, key):
@@ -104,8 +105,8 @@ class Cleaner:
             return "/sample/project"
         if isinstance(rule, set) and value in rule:
             return value
-        if isinstance(rule, re.Pattern) and rule.fullmatch(value):
-            return value
+        if rule is MODEL and value != "removed":
+            self.removed_models.add(value)
         return "removed"
 
     def fields(self, rules, values):
@@ -135,7 +136,7 @@ def main(raw, out, *renames):
         label = renames.get(label, label)
         if label:
             scenarios[label].append(event)
-    unknown = set()
+    unknown, removed_models = set(), set()
     for label, events in sorted(scenarios.items()):
         cleaner = Cleaner()
         os.makedirs(out, exist_ok=True)
@@ -143,6 +144,11 @@ def main(raw, out, *renames):
             for event in sorted(events, key=lambda e: e["time"]):
                 f.write(json.dumps(cleaner.event(event), sort_keys=True) + "\n")
         unknown |= cleaner.unknown
+        removed_models |= cleaner.removed_models
+    if removed_models:
+        count = len(removed_models)
+        what = "model name was" if count == 1 else "model names were"
+        print(f"{count} {what} removed. Add only verified public names to MODEL.", file=sys.stderr)
     if unknown:
         print("Left out, because this script does not know them:", ", ".join(sorted(unknown)), file=sys.stderr)
     failures = os.path.join(raw, "failures.log")

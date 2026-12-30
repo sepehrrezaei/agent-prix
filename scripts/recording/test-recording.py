@@ -42,6 +42,24 @@ class CleanerTests(unittest.TestCase):
             SECRET, environment={"TERM_PROGRAM": SECRET, SECRET: SECRET},
             processes=[{"pid": 1, "name": "/x/" + SECRET}])))
 
+    def test_private_model_names_are_removed(self):
+        for key in ("model", "modelName"):
+            for name in ("claude-private", "gemini-helium-high-client", "gpt-6.3-astra.internal"):
+                self.assertEqual(clean({key: name})["payload"][key], "removed")
+
+    def test_redaction_notice_counts_names_without_printing_them(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.mkdir(os.path.join(root, "raw"))
+            secret = "gemini-private-client"
+            event = clean({})
+            event.update(time=1, payload={"model": secret, "modelName": secret})
+            with open(os.path.join(root, "raw", "event.json"), "w") as file:
+                json.dump(event, file)
+            result = subprocess.run([sys.executable, "-I", CLEANER, root, os.path.join(root, "out")],
+                                    check=True, text=True, capture_output=True)
+            self.assertIn("1 model name was removed", result.stderr)
+            self.assertNotIn(secret, result.stderr + result.stdout)
+
     def test_what_the_tests_need_stays(self):
         payload = {
             "session_id": "abc", "hook_event_name": "Notification", "notification_type": "permission_prompt",

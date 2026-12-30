@@ -26,6 +26,7 @@ func withApp(
 final class TestApp {
     enum Key: CGKeyCode { case enter = 36, escape = 53, a = 0, g = 5 }
 
+    private let dutch = ProcessInfo.processInfo.environment["E2E_LANGUAGE"] == "nl"
     let home: FakeHome
     private let process = Process()
     private let started = ContinuousClock.now
@@ -34,6 +35,9 @@ final class TestApp {
     private var root: Element { Element(ref: AXUIElementCreateApplication(process.processIdentifier)) }
 
     init(_ home: FakeHome, _ arguments: [String] = []) async throws {
+        guard ["en", "nl"].contains(ProcessInfo.processInfo.environment["E2E_LANGUAGE"] ?? "en") else {
+            throw Problem("E2E_LANGUAGE must be en or nl.")
+        }
         guard let app = TestCopy.app else { throw Problem("Run scripts/e2e.sh") }
         guard AXIsProcessTrusted() else {
             throw Problem("The tests may not use the app. Allow your terminal in System Settings, "
@@ -43,7 +47,8 @@ final class TestApp {
         process.executableURL = URL(filePath: FakeHome.sandbox)
         process.arguments = home.underRules([
             app.appending(path: "Contents/MacOS/\(TestCopy.slug)").path(percentEncoded: false),
-            "-AppleLanguages", "(en)",
+            "-AppleLanguages", dutch ? "(nl,en)" : "(en)",
+            "-AppleLocale", dutch ? "nl_NL" : "en_US",
         ] + arguments)
         process.environment = home.environment
         try process.run()
@@ -338,9 +343,14 @@ final class TestApp {
             // error although they work, because what they are in changes at once. The
             // next step finds a press that did nothing.
             try await wait("the file can be saved") { self.button("OKButton") }.pressWithoutAnswer()
-            try await wait("the Mac asks whether to replace the file") {
-                self.control("Replace").flatMap { $0.isEnabled ? $0 : nil }
-            }.pressWithoutAnswer()
+            let button = try await wait("the Mac asks whether to replace the file") {
+                (self.control("Replace") ?? self.control("Vervang")).flatMap { $0.isEnabled ? $0 : nil }
+            }
+            if dutch {
+                let label = button.texts.contains("Vervang") ? "Vervang" : "Replace"
+                print("Dutch run, macOS replacement button: \(label)")
+            }
+            button.pressWithoutAnswer()
             try await waitUntil("the file window closes") {
                 !self.everything.contains { $0.identifier == "OKButton" }
             }

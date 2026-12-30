@@ -154,6 +154,13 @@ extension PanelsOneAtATime {
         #expect(!isOnIcon(699, 887) && !isOnIcon(735, 887) && !isOnIcon(717, 875) && !isOnIcon(717, 901))
     }
 
+    @Test func iconClicksUseTheSecondDisplaysCoordinates() {
+        let icon = CGRect(x: -520, y: 1120, width: 34, height: 22)
+        #expect(MenuBarPanel.isOnIcon(CGPoint(x: -500, y: 1144), icon: icon, screenTop: 1144))
+        #expect(!MenuBarPanel.isOnIcon(CGPoint(x: 940, y: 900), icon: icon, screenTop: 1144))
+        #expect(!MenuBarPanel.isOnIcon(CGPoint(x: -500, y: 1119), icon: icon, screenTop: 1144))
+    }
+
     @Test func theDotStaysUntilTheUserAnswers() async throws {
         let setup = Setup()
         func send(_ kind: AgentEvent.Kind) {

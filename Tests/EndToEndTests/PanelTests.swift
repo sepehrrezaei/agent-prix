@@ -13,7 +13,17 @@ extension EndToEnd {
                 #expect(opened.minX <= icon.midX && icon.midX <= opened.maxX)
                 #expect(opened.minY >= icon.maxY - 1 && opened.minY <= icon.maxY + 12)
                 // In the middle, unless the edge of the screen is in the way.
-                let isAtEdge = opened.minX <= 10 || opened.maxX >= CGDisplayBounds(CGMainDisplayID()).maxX - 10
+                var count: UInt32 = 0
+                try #require(CGGetActiveDisplayList(0, nil, &count) == .success)
+                var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+                try #require(CGGetActiveDisplayList(count, &displays, &count) == .success)
+                let screens = displays.prefix(Int(count)).map { CGDisplayBounds($0) }
+                if ProcessInfo.processInfo.environment["E2E_TWO_DISPLAYS"] == "1" {
+                    try #require(screens.contains { $0 != screens.first }, "Connect a second extended display")
+                }
+                let screen = try #require(screens.first { $0.contains(CGPoint(x: icon.midX, y: icon.midY)) })
+                #expect(opened.minX >= screen.minX && opened.maxX <= screen.maxX)
+                let isAtEdge = opened.minX <= screen.minX + 10 || opened.maxX >= screen.maxX - 10
                 #expect(isAtEdge || abs(opened.midX - icon.midX) < 3)
 
                 try await app.waitForControl(containing: "checkout-app, Codex").press()

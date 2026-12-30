@@ -5,6 +5,10 @@
 #   scripts/e2e.sh                  runs everything
 #   scripts/e2e.sh Backup           runs only what has "Backup" in its name
 set -euo pipefail
+case "${E2E_LANGUAGE-en}" in
+    en|nl) ;;
+    *) echo "E2E_LANGUAGE must be en or nl." >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/.."
 # TestCopy in Tests/EndToEndTests has the same names.
 name="Agent Prix Test"
