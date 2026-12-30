@@ -28,6 +28,8 @@ public enum TankReading: Hashable, Sendable {
     case noLimit
     /// Nil means that the service does not report that limit, so its place
     /// stays empty. That differs from a limit it names without a number.
+    /// Only windows outside the two standard columns were reported.
+    case otherLimits(LimitReading)
     case limits(fiveHour: LimitReading?, weekly: LimitReading?)
 }
 
@@ -53,10 +55,15 @@ public struct FuelRules: Hashable, Sendable {
         case .noLimit: .noLimit
         case .limits(let limits) where limits.isEmpty: .unknown
         case .limits(let limits):
-            .limits(
-                fiveHour: reading(of: .fiveHour, in: limits, at: now),
-                weekly: reading(of: .weekly, in: limits, at: now)
-            )
+            if limits.allSatisfy({ $0.window == .other }),
+               let other = reading(of: .other, in: limits, at: now) {
+                .otherLimits(other)
+            } else {
+                .limits(
+                    fiveHour: reading(of: .fiveHour, in: limits, at: now),
+                    weekly: reading(of: .weekly, in: limits, at: now)
+                )
+            }
         }
     }
 

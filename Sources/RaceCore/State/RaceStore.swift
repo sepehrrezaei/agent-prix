@@ -61,6 +61,15 @@ public struct RaceStore: Sendable {
     /// `isRunning` says whether the process of an agent still runs. An agent whose
     /// process is not known never counts as stopped.
     public mutating func advance(to now: Date, isRunning: (RunningProcess) -> Bool) {
+        // Only a clock tick can move the day back. A late event cannot.
+        if let today, now < today {
+            self.today = calendar.startOfDay(for: now)
+            workedBefore = [:]
+            entries = entries.filter(\.value.isOnTrack)
+            for id in entries.keys {
+                entries[id]?.correctDay(at: now)
+            }
+        }
         startNewDayIfNeeded(at: now)
         let rules = self
         for id in entries.keys {
@@ -138,6 +147,11 @@ public struct RaceStore: Sendable {
         if entersTrack, !event.bringsCarOntoTrack { return }
 
         var entry = known ?? Entry(event, workedBefore: workedBefore.removeValue(forKey: event.agent))
+        // Keep the original timestamps for ordering, but never start a work
+        // interval before today, even for an agent first seen after midnight.
+        if let today, event.time < today {
+            entry.countedUntil = max(entry.countedUntil ?? today, today)
+        }
         let oldFolder = entry.agent.projectFolder
         entry.stopSilentWork(at: event.time, rules: self)
         entry.learn(from: event)
@@ -148,7 +162,7 @@ public struct RaceStore: Sendable {
         if entersTrack || entry.agent.projectFolder != oldFolder {
             entry.agent.numberInFolder = freeNumber(for: entry.agent)
         }
-        entry.apply(event, entersTrack: entersTrack)
+        entry.apply(event, entersTrack: entersTrack, helperGrace: finishAfterHelpers)
         entry.checkFuel(in: tanks, at: event.time, rules: self)
         entries[event.agent] = entry
     }
@@ -199,6 +213,8 @@ private struct Entry: Sendable {
     var helpers: Set<String>?
     /// Its own work is done, so it finishes with the last of them.
     var finishesWithHelpers = false
+    /// The last known helper can stop just before the parent's Stop arrives.
+    var lastHelperEnded: Date?
     var process: RunningProcess?
     /// The newest news from the agent or any of its helpers.
     var lastNews: Date
@@ -241,7 +257,9 @@ private struct Entry: Sendable {
     /// Takes over what the event says and keeps the rest.
     mutating func learn(from event: AgentEvent) {
         if let account = event.account { agent.account = account }
-        if let group = event.limitGroup, event.helper == nil { agent.limitGroup = group }
+        if event.sender == .agent, event.limitGroup != nil || event.clearsLimitGroup == true {
+            agent.limitGroup = event.limitGroup
+        }
         if let folder = event.projectFolder, event.helper == nil { agent.projectFolder = folder }
         // A helper can run in a process of its own, which ends before the agent.
         if let process = event.process, event.helper == nil { self.process = process }
@@ -251,13 +269,19 @@ private struct Entry: Sendable {
         if let name = event.sessionName, event.helper == nil { agent.sessionName = name }
     }
 
-    mutating func apply(_ event: AgentEvent, entersTrack: Bool) {
+    mutating func apply(_ event: AgentEvent, entersTrack: Bool, helperGrace: TimeInterval) {
         let asker = event.helper.map(Asker.helper) ?? .agent
         let isOwnNews = event.helper == nil
+        let wasParked = ownState == .parked
         // News from a helper can be older than the last news of its parent.
         let time = lastNews
         // It works again, or says itself how it ended.
-        if event.sender == .agent { finishesWithHelpers = false }
+        let recentHelper = lastHelperEnded.map { abs(event.time.timeIntervalSince($0)) <= helperGrace } ?? false
+        if event.sender == .agent {
+            finishesWithHelpers = false
+            // PostInvocation precedes Stop even when no new work began.
+            if event.endedInvocation != true { lastHelperEnded = nil }
+        }
 
         switch event.kind {
         case .appeared:
@@ -279,9 +303,9 @@ private struct Entry: Sendable {
             waiting.remove(asker)
             if isOwnNews {
                 ownState = .working
-                // Without helpers it is something else that still works, and the
-                // agent wakes when that is done.
-                finishesWithHelpers = helpers?.isEmpty == false
+                // Without a current or just-finished helper, background
+                // commands can still be running.
+                finishesWithHelpers = helpers?.isEmpty == false || recentHelper
             }
         case .interrupted:
             waiting.remove(asker)
@@ -293,11 +317,16 @@ private struct Entry: Sendable {
                 ownState = .parked
             }
         case .loaded:
-            waiting = []
-            ownState = .loaded
+            waiting.remove(asker)
+            if isOwnNews {
+                waiting = []
+                ownState = .loaded
+            }
         case .helperStarted(let id):
+            lastHelperEnded = nil
             helpers = (helpers ?? []).union([id])
         case .helperFinished(let id):
+            if helpers == [id] { lastHelperEnded = event.time }
             helpers = (helpers ?? []).subtracting([id])
             waiting.remove(.helper(id))
         case .left:
@@ -311,6 +340,9 @@ private struct Entry: Sendable {
 
         isOnTrack = true
         agent.helperCount = helpers?.count
+        // Keep the original parking deadline while fuel hides the parked state.
+        if waiting.isEmpty, ownState == .parked, agent.state == .outOfFuel,
+           !entersTrack, wasParked { return }
         show(waiting.isEmpty ? ownState : .needsYou, at: time, restart: entersTrack)
     }
 
@@ -335,6 +367,12 @@ private struct Entry: Sendable {
             ownState = .parked
             // Parked since the minute was over, not since we looked.
             show(.parked, at: agent.stateSince + rules.parkAfter)
+        }
+        // Without a process we cannot confirm that a silent agent is
+        // still waiting for a refill. Use the same timeout as parking.
+        if process == nil, ownState == .working, agent.state == .outOfFuel,
+           now >= agent.stateSince + rules.leaveAfter {
+            leave(at: now)
         }
         // Also when a parked car shows "Out of fuel" in the meantime.
         if waiting.isEmpty, ownState == .parked,
@@ -408,6 +446,11 @@ private struct Entry: Sendable {
         default:
             break
         }
+    }
+
+    mutating func correctDay(at now: Date) {
+        countedUntil = nil
+        agent.workedToday = WorkTime(runningSince: agent.workedToday.runningSince == nil ? nil : now)
     }
 
     mutating func startNewDay(at midnight: Date) {

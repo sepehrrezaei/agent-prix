@@ -10,8 +10,8 @@ The automatic tests use recordings of real agents, sample data and stand-ins for
 | --- | --- | --- |
 | The agent works | `showsTheRightStates`, `everyStateLooksDifferent` | |
 | It waits for your answer | `showsTheRightStates`, `notifiesOnlyWhenItMatters` | A Claude Code question on screen is not recorded. The test follows the documentation. Antigravity does not say that it waits for permission |
-| It finishes a task | `showsTheRightStates`, `finishedParksAfterOneMinuteAndLeavesAfterFifteen`, `anAgentThatWaitedForItsHelpersFinishesWithTheLastOne` | |
-| The limit is reached | `aStoppedAgentWithAnEmptyLimitIsOutOfFuel`, `aWorkingAgentIsOutOfFuelOnlyOnceItGoesQuiet` | No recording of a real empty limit |
+| It finishes a task | `showsTheRightStates`, `finishedParksAfterOneMinuteAndLeavesAfterFifteen`, `anAgentThatWaitedForItsHelpersFinishesWithTheLastOne`, `lastHelperCanStopJustBeforeTheParent`, `previousHelperDoesNotFinishBackgroundWork` | |
+| The limit is reached | `aStoppedAgentWithAnEmptyLimitIsOutOfFuel`, `aWorkingAgentIsOutOfFuelOnlyOnceItGoesQuiet`, `emptyCarWithoutAProcessLeavesAfterTheConfiguredDelay`, `appearingDoesNotExtendAnEmptyParkedCarsStay` | No recording of a real empty limit |
 | It is cancelled | `showsTheRightStates` | Antigravity sends nothing, so its car drives on until it is quiet for ten minutes |
 | It crashes | `aKilledAgentLosesItsSignalParksAndLeaves` | |
 | Several at once | `agentsAtTheSameTimeDoNotDisturbEachOther`, `twoAgentsInOneFolderStaySeparate` | |
@@ -43,16 +43,16 @@ Recording these needs a person at the Mac. The gaps are listed in [recorded-even
 | --- | --- | --- |
 | R1 | `aClickOpensAndClosesThePanel`, `aClickOnTheIconClosesThePanelForGood`, `theIconReachesUpToTheEdgeOfTheScreen`, `drawsThePanel`, `lookingAlwaysEnds`, `anIdlePanelLooksFinished`, `aSecondCopySaysSo`, `theDemoEndsWhenThePanelCloses`, `aNotificationLeadsToTheRealRace`, `theDemoCanBeEndedWithTheKeys`, `drawsTheFirstPanel`, `thePanelIsCentredAndStaysOnItsScreen`, `thePanelStaysBelowTheIcon` | |
 | R2 | `tellsAgentsInOneFolderApart`, `aClaudeCodeCarKeepsTheNameOfItsProject` | |
-| R3 | `moreWorkIsFurtherAhead`, `aBubbleNeverCoversTheWords` | The second one only draws pictures. A person has to look at them |
+| R3 | `moreWorkIsFurtherAhead`, `firstNewsFromYesterdayCountsOnlyToday`, `aBubbleNeverCoversTheWords` | The last one only draws pictures. A person has to look at them |
 | R4 | `waitingCarsStartAtTheTop`, `onlyACarThatStartsToWaitMoves`, `aCarThatLeftKeepsItsLaneUnderThePointer` | |
 | R5 | `sixLanesShowAndTheRestWaits`, `aSmallScreenLimitsTheHeight` | |
-| R6 | `countsHelpers`, `saysTheState` | |
+| R6 | `countsHelpers`, `aLoadedHelperOnlyAnswersItsOwnQuestion`, `saysTheState` | |
 | R7 | `drawsThePanel` | Only drawn |
 | R8 | `saysTheState`, `drivingCarsOnScreenMatchThePictures` | |
 | R9 | `showsTheRightStates`, `leavesNeedsYouAfterAnAnswer`, `saysTheState` | |
 | R10 | `finishedParksAfterOneMinuteAndLeavesAfterFifteen` | |
 | R11 | `timeOnTheTrackCanBeChanged` | |
-| R12 | `outOfFuelNeedsALimitThatIsKnownToBeEmpty`, `outOfFuelFollowsTheGroupTheAgentUses`, `everyStateLooksDifferentWithoutColour` | |
+| R12 | `outOfFuelNeedsALimitThatIsKnownToBeEmpty`, `outOfFuelFollowsTheGroupTheAgentUses`, `anUnrecognizedModelClearsOnlyItsOwnGroup`, `everyStateLooksDifferentWithoutColour` | |
 | R13 | `aCrashedAgentShowsNoSignalAndThenParks`, `aSilentAgentThatStillRunsIsNotParked` | |
 | R14 | `showsOllamaModelsAsLoadedUntilItStops` | |
 | R15 | `aLimitThatIsNotReportedLeavesItsPlaceEmpty`, `twoAccountsGiveTwoTanks` | |
@@ -61,7 +61,7 @@ Recording these needs a person at the Mac. The gaps are listed in [recorded-even
 | R18 | `aLimitWithoutANumberIsUnknownAndNotEmpty`, `aNumberFromBeforeTheRefuelIsUnknown`, `lowEmptyAndUnknownDifferWithoutColour` | |
 | R19 | `saysEveryKindOfAccount` | |
 | R20 | `saysEveryKindOfAccount` | |
-| R21 | `showsTheLowestGroupThatStillHasFuel`, `aTankNamesEveryLimit` | |
+| R21 | `showsTheLowestGroupThatStillHasFuel`, `aTankNamesEveryLimit`, `nonstandardLimitsHaveAReadableRow` | |
 | R22 | `onlyOneIsOpenAndASecondClickClosesIt` | |
 | R23 | `aCarTellsOnlyWhatIsKnown` | |
 | R24 | `findsTheAppToOpen`, `opensTheAppOnlyWhenItIsKnown`, `aSharedProcessDoesNotNameTheHostApp` | Bringing a real app to the front. Codex agents that share one background process do not say in which app they are |

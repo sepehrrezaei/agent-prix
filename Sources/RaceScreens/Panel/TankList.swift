@@ -94,6 +94,9 @@ private struct TankRow: View {
 
     @ViewBuilder private var amounts: some View {
         switch reading {
+        case .otherLimits(let limit):
+            Text(words.otherLimits).font(look.type.small)
+            cell(limit)
         case .limits(let fiveHour, let weekly):
             TwoLimits {
                 if let fiveHour { cell(fiveHour) }

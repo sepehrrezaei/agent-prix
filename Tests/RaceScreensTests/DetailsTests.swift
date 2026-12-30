@@ -43,6 +43,24 @@ import Testing
         return TankWords(time: TimeText(calendar: calendar, locale: Locale(identifier: "en_GB")), now: now)
     }
 
+    @Test func nonstandardLimitsHaveAReadableRow() {
+        let limit = Limit(name: "30-day", window: .other, level: .unknown)
+        let tank = Tank(account: AccountID(service: .codex), fuel: .reported([limit]))
+        let reading = FuelRules().reading(of: tank, at: now)
+        #expect(words.row(tank, reading) == "Codex, Other limits, unknown")
+    }
+
+    @Test func otherLimitsAnnounceLowAndEmptyFuel() {
+        func row(_ fraction: Double) -> String {
+            let limit = Limit(name: "30-day", window: .other, level: .left(FuelLeft(fraction: fraction)!),
+                              refuelsAt: now + 3600)
+            let tank = Tank(account: AccountID(service: .codex), fuel: .reported([limit]))
+            return words.row(tank, FuelRules().reading(of: tank, at: now))
+        }
+        #expect(row(0).contains("empty, refuels 13:00"))
+        #expect(row(0.1).contains("low, 10% left, refuels 13:00"))
+    }
+
     @Test func aTankNamesEveryLimit() {
         func spoken(_ name: String, _ group: String?, left: Double?, refuelsAfter hours: Double?) -> String {
             let limit = Limit(

@@ -38,6 +38,11 @@ public struct AgentEvent: Hashable, Sendable, Codable {
     public var sessionName: String?
     /// The model group whose limits this agent uses, as named in `Limit.group`.
     public var limitGroup: String?
+    /// True when a reported model has no known group. Absent in older
+    /// messages and when the connector has no new information.
+    public var clearsLimitGroup: Bool?
+    /// A model call ended without starting new work. Older helpers omit this.
+    public var endedInvocation: Bool?
     /// The agent's own process, used to check whether it still runs.
     public var process: RunningProcess?
 

@@ -269,6 +269,41 @@ private struct Race {
         #expect(race.car()?.state == .finished)
     }
 
+    @Test func aLoadedHelperOnlyAnswersItsOwnQuestion() {
+        var race = Race()
+        race.send(.needsYou)
+        race.send(.needsYou, at: 1, helper: "h")
+        race.send(.loaded, at: 2, helper: "h")
+        #expect(race.car()?.state == .needsYou)
+        race.send(.working, at: 3)
+        #expect(race.car()?.state == .working)
+    }
+
+    @Test func lastHelperCanStopJustBeforeTheParent() {
+        var race = Race()
+        race.send(.working)
+        race.send(.helperStarted(id: "h"), at: 1)
+        race.send(.helperFinished(id: "h"), at: 10)
+        race.send(.finishedExceptHelpers, at: 11)
+        race.wait(until: 15)
+        #expect(race.car()?.state == .working)
+        race.wait(until: 16)
+        #expect(race.car()?.state == .finished)
+        #expect(race.worked(at: 20) == 11)
+    }
+
+    @Test(arguments: [true, false])
+    func previousHelperDoesNotFinishBackgroundWork(woke: Bool) {
+        var race = Race()
+        race.send(.working)
+        race.send(.helperStarted(id: "h"), at: 1)
+        race.send(.helperFinished(id: "h"), at: 10)
+        if woke { race.send(.working, at: 11) }
+        race.send(.finishedExceptHelpers, at: woke ? 12 : 20)
+        race.wait(until: 30)
+        #expect(race.car()?.state == .working)
+    }
+
     // MARK: Helpers
 
     @Test func countsHelpersInsideTheirParent() {
@@ -522,6 +557,25 @@ private struct Race {
         #expect(race.worked(at: midnight + 99) == 20)
     }
 
+    @Test func workCountsAfterCorrectingTheDay() {
+        var race = Race()
+        race.wait(until: 86_400)
+        race.wait(until: 0)
+        race.send(.working, at: 1)
+        #expect(race.worked(at: 11) == 10)
+        #expect(race.store.workLog(at: Race.noon + 11).entries.first?.seconds == 10)
+    }
+
+    @Test func firstNewsFromYesterdayCountsOnlyToday() {
+        var race = Race()
+        let midnight: TimeInterval = 43_200
+        race.wait(until: midnight + 1)
+        race.send(.working, at: midnight - 10)
+        #expect(race.worked(at: midnight + 2) == 2)
+        race.send(.finished, at: midnight + 3)
+        #expect(race.store.workLog(at: Race.noon + midnight + 5).entries.first?.seconds == 3)
+    }
+
     // MARK: Out of fuel
 
     /// Reports a Claude Code tank with one limit. `left` is from 0 to 1.
@@ -559,9 +613,33 @@ private struct Race {
         #expect(race.car() == nil)
     }
 
+    @Test(arguments: [AgentEvent.Kind.appeared, .helperStarted(id: "h"), .helperFinished(id: "h")])
+    func appearingDoesNotExtendAnEmptyParkedCarsStay(news: AgentEvent.Kind) throws {
+        var race = Race()
+        try report(0, to: &race, at: 0)
+        race.send(.appeared, at: 10)
+        race.send(news, at: 800)
+        race.wait(until: 910)
+        #expect(race.car() == nil)
+    }
+
+    @Test func emptyCarWithoutAProcessLeavesAfterTheConfiguredDelay() throws {
+        var race = Race()
+        race.store.leaveAfter = 120
+        race.send(.working)
+        try report(0, to: &race, at: 10)
+        race.wait(until: 60)
+        race.wait(until: 179)
+        #expect(race.car()?.state == .outOfFuel)
+        race.wait(until: 180)
+        #expect(race.car() == nil)
+        race.send(.working, at: 181)
+        #expect(race.worked(at: 182) == 61)
+    }
+
     @Test func aWorkingAgentIsOutOfFuelOnlyOnceItGoesQuiet() throws {
         var race = Race()
-        race.send(.working)
+        race.send(.working, process: Race.process)
         try report(0, to: &race, at: 10)
         race.wait(until: 59)
         #expect(race.car()?.state == .working)

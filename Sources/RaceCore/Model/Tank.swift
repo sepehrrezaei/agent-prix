@@ -49,7 +49,7 @@ public struct FuelLeft: Hashable, Comparable, Sendable, Codable {
 public enum LimitWindow: Hashable, Sendable, Codable {
     case fiveHour
     case weekly
-    /// Shown only in the details.
+    /// Summarized when neither standard window is reported.
     case other
 
     public init(minutes: Int) {
