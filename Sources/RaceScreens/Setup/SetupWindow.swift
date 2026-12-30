@@ -30,6 +30,10 @@ public final class SetupWindow: NSObject, NSWindowDelegate {
 
     public var isOpen: Bool { window != nil }
 
+    public func look() {
+        Task { [model] in await model?.look() }
+    }
+
     public func show() {
         let window = window ?? makeWindow()
         self.window = window

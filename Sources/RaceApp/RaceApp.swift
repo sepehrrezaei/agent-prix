@@ -86,12 +86,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         NSApp.mainMenu = AppMenu.make()
         startRace()
+        finishLaunching(startedAtLogin: startedAtLogin)
+        guard demo == nil else { return }
         Task {
-            if demo == nil {
-                await RaceConnectors.findSettingsFolders()
-                engine.addLimitReaders(RaceConnectors.poll)
-            }
-            finishLaunching(startedAtLogin: startedAtLogin)
+            await RaceConnectors.findSettingsFolders()
+            guard !Task.isCancelled else { return }
+            engine.addLimitReaders(RaceConnectors.poll)
+            settingsWindow.look()
+            setupWindow.look()
+            await panelStart?.look()
         }
     }
 
@@ -102,8 +105,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarItem?.connect = { [weak self] in self?.setupWindow.showConnect() }
         menuBarItem?.watchDemo = { [weak self] in self?.watchDemo() }
         menuBarItem?.showStep = { [weak self] in self?.setupWindow.showStepsLeft() }
-        // Known before the panel opens for the first time.
-        if let panelStart { Task { await panelStart.look() } }
         if demo != nil, CommandLine.arguments.contains("--open-panel") {
             // The icon needs a moment to find its place in the menu bar.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [menuBarItem] in menuBarItem?.openPanel() }

@@ -147,8 +147,25 @@ public final class MenuBarItem: NSObject {
         if !item.isVisible {
             temporaryIcon = true
             setVisible(true)
+            Task { [weak self] in
+                // The new status window can start at the origin, far from the menu bar.
+                for _ in 0..<100 {
+                    do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                    guard let self, temporaryIcon, !panel.isVisible else { return }
+                    if let window = item.button?.window, let screen = window.screen,
+                        window.frame.intersects(screen.frame), window.frame.maxY >= screen.frame.maxY - 1
+                    {
+                        openPanel()
+                        return
+                    }
+                }
+                guard let self, temporaryIcon, !panel.isVisible else { return }
+                temporaryIcon = false
+                setVisible(settings.settings.showsInMenuBar)
+            }
+        } else if !temporaryIcon {
+            openPanel()
         }
-        openPanel()
     }
 
     func togglePanel() {
@@ -357,7 +374,7 @@ final class MenuBarPanel: NSPanel {
     private static let gap: CGFloat = 4
     private static let margin: CGFloat = 8
 
-    private var iconFrame: CGRect? {
+    var iconFrame: CGRect? {
         guard let anchor, let window = anchor.window else { return nil }
         return window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
     }

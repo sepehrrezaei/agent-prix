@@ -255,13 +255,37 @@ extension SetupModel {
         #expect(model.outcome.title == "Claude Code is connected" && model.outcome.backup == place)
     }
 
-    @Test func backShowsTheFirstManualMistakeAndRepairClearsIt() async {
+    @Test func setupPopulatesAfterDiscovery() async {
+        let available = OSAllocatedUnfairLock(initialState: [FakeSetup]())
+        let model = SetupModel(setups: available.withLock { $0 })
+        await model.look()
+        #expect(model.rows.isEmpty && model.chosen.isEmpty)
+        available.withLock { $0 = [FakeSetup(.codex, .notConnected)] }
+        await model.look()
+        #expect(model.rows.count == 1 && model.rows.first?.canConnect == true)
+    }
+
+    @Test func justReadingTheGuideDoesNotReportAMistake() async {
+        let model = SetupModel(setups: [FakeSetup(.codex, .notConnected)])
+        await model.look()
+        model.startByHand()
+        await model.findSteps(.codex)
+        await model.leaveByHand()
+        await model.look()
+        #expect(model.page == .connect && model.handProblems.isEmpty)
+        #expect(model.rows.first?.handProblem == nil)
+    }
+
+    @Test func backShowsTheFirstManualMistakeAndRepairClearsIt() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
         let claude = FakeSetup(
-            .claudeCode, .notConnected, remark: SetupRemark("Missing end", stopsNews: false), clearsRemark: true)
+            .claudeCode, .notConnected, files: [file.path], remark: SetupRemark("Missing end", stopsNews: false), clearsRemark: true)
         let model = SetupModel(setups: [claude])
         await model.look()
         model.startByHand()
         await model.findSteps(.claudeCode)
+        try Data("{".utf8).write(to: file)
         await model.leaveByHand()
         #expect(model.page == .connect)
         #expect(words(model, .claudeCode) == "A comma is missing.")
@@ -269,12 +293,15 @@ extension SetupModel {
         #expect(model.rows[0].isReady && words(model, .claudeCode) == "Connected")
     }
 
-    @Test func backChecksOnceAndRefreshSeesTheManualRepair() async {
-        let claude = FakeSetup(.claudeCode, .notConnected)
+    @Test func backChecksOnceAndRefreshSeesTheManualRepair() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let claude = FakeSetup(.claudeCode, .notConnected, files: [file.path])
         let model = SetupModel(setups: [claude])
         await model.look()
         model.startByHand()
         await model.findSteps(.claudeCode)
+        try Data("{".utf8).write(to: file)
         async let first: Void = model.leaveByHand()
         async let second: Void = model.leaveByHand()
         _ = await (first, second)
@@ -327,12 +354,15 @@ extension SetupModel {
 
     /// The files look complete, and only the check knows that something is wrong.
     @Test(arguments: [false, true])
-    func backNeverCallsABrokenOneConnected(checksFirst: Bool) async {
-        let claude = FakeSetup(.claudeCode, .notConnected, isWrongByHand: true)
+    func backNeverCallsABrokenOneConnected(checksFirst: Bool) async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let claude = FakeSetup(.claudeCode, .notConnected, files: [file.path], isWrongByHand: true)
         let model = SetupModel(setups: [claude])
         await model.look()
         model.startByHand()
         await model.findSteps(.claudeCode)
+        try Data("{".utf8).write(to: file)
         if checksFirst { await model.checkByHand(.claudeCode) }
         await model.leaveByHand()
         #expect(model.page == .connect && model.rows[0].status == .connected)

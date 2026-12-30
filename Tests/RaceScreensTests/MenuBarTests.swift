@@ -240,8 +240,16 @@ extension PanelsOneAtATime {
         setup.settings.settings.showsInMenuBar = false
         try await eventually { !setup.item.isVisible }
         setup.item.showRace()
-        #expect(setup.item.isPanelOpen && setup.item.isVisible)
+        try await eventually { setup.item.isPanelOpen || !setup.item.isVisible }
+        try #require(setup.item.isPanelOpen && setup.item.isVisible)
         #expect(!setup.settings.settings.showsInMenuBar)
+        try await Task.sleep(for: .seconds(1))
+        let panel = setup.item.panel
+        let icon = try #require(panel.iconFrame)
+        let screen = try #require(panel.iconWindow?.screen)
+        let expected = MenuBarPanel.topLeft(below: icon, width: panel.frame.width, on: screen.visibleFrame)
+        #expect(abs(panel.frame.minX - expected.x) <= 1)
+        #expect(abs(panel.frame.maxY - expected.y) <= 1)
         setup.item.togglePanel()
         #expect(!setup.item.isPanelOpen && !setup.item.isVisible)
     }

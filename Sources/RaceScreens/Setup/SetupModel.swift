@@ -178,6 +178,7 @@ final class SetupModel {
         timesLooked += 1
         let number = timesLooked
         let setups = await Task.detached { [findSetups] in findSetups() }.value
+        if rows.isEmpty { rows = setups.map { Row(setup: $0) } }
         typealias Found = (any ServiceSetup, SetupStatus, Bool, Bool, SetupRemark?, Set<SetupPlace>, [String]?)
         await withTaskGroup(of: Found.self) { group in
             for setup in setups {
@@ -257,12 +258,24 @@ final class SetupModel {
 
     private(set) var isLeavingByHand = false
 
-    /// Check every opened guide once before going back.
+    @ObservationIgnored private var guideDates: [ServiceID: [Date?]] = [:]
+
+    private nonisolated static func modificationDates(_ setup: any ServiceSetup) -> [Date?] {
+        setup.files.map { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+    }
+
+    /// Just reading a guide is not an attempt to connect.
     func leaveByHand() async {
         guard page == .byHand, !isLeavingByHand else { return }
         isLeavingByHand = true
         defer { isLeavingByHand = false }
-        for service in byHand where handGuides[service] != nil { await checkByHand(service) }
+        for service in byHand where handGuides[service] != nil {
+            guard let setup = rows.first(where: { $0.id == service })?.setup else { continue }
+            let dates = await Task.detached { Self.modificationDates(setup) }.value
+            if handProblems[service] != nil || guideDates[service] != dates {
+                await checkByHand(service)
+            }
+        }
         // Unless all is well, which has a page of its own.
         if page == .byHand { page = .connect }
     }
@@ -275,7 +288,11 @@ final class SetupModel {
     func findSteps(_ service: ServiceID) async {
         if case .success(let guide) = handGuides[service], !guide.isBlocked { return }
         guard let setup = rows.first(where: { $0.id == service })?.setup else { return }
-        handGuides[service] = await Task.detached { Result { try setup.stepsByHand() } }.value
+        let (dates, guide) = await Task.detached {
+            (Self.modificationDates(setup), Result { try setup.stepsByHand() })
+        }.value
+        guideDates[service] = dates
+        handGuides[service] = guide
     }
 
     func checkByHand(_ service: ServiceID) async {

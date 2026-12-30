@@ -126,6 +126,10 @@ private struct ConnectPage: View {
                 .padding(.bottom, 18)
 
             VStack(spacing: 0) {
+                if model.rows.isEmpty {
+                    Text("Checking settings folders… If the shell doesn’t respond, we’ll retry automatically.")
+                        .padding()
+                }
                 ForEach(model.rows) { row in
                     if row.id != model.rows.first?.id { Rectangle().fill(look.palette.line).frame(height: 1) }
                     ConnectRow(

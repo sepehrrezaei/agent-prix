@@ -24,7 +24,12 @@ import Testing
         environment["CODEX_HOME"] = "/explicit"
         #expect(await LoginShell.settingsFolders(environment: environment) == ["CLAUDE_CONFIG_DIR": "/tmp/claude"])
         environment["SHELL"] = "/does/not/exist"
-        #expect(await LoginShell.settingsFolders(environment: environment).isEmpty)
+        #expect(await LoginShell.settingsFolders(environment: environment) == nil)
+        environment["SHELL"] = "/usr/bin/true"
+        #expect(await LoginShell.settingsFolders(environment: environment) == nil)
+        let empty = try FakeTool("unset CLAUDE_CONFIG_DIR\n/bin/sh -c \"$4\"")
+        environment["SHELL"] = empty.path
+        #expect(await LoginShell.settingsFolders(environment: environment) == [:])
     }
 
     @Test func givesTheOutput() async throws {
