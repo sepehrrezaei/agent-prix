@@ -73,6 +73,25 @@ import Testing
         }
     }
 
+    @Test func anUnrecognizedModelClearsOnlyItsOwnGroup() throws {
+        var store = RaceStore()
+        func send(_ fields: String, at second: Double, conversation: String = "a") throws {
+            let json = #"{"conversationId":"\#(conversation)","hookEventName":"PreInvocation"\#(fields)}"#
+            let input = HookInput(payload: Data(json.utf8), environment: [:], receivedAt: start + second)
+            let update = try #require(AntigravityActivity().updates(from: input).first)
+            let data = try JSONEncoder().encode(update)
+            store.apply(try JSONDecoder().decode(ConnectorUpdate.self, from: data))
+        }
+        try send(#","modelName":"gemini-pro""#, at: 0)
+        try send("", at: 1)
+        #expect(store.snapshot.agents.first?.limitGroup == "Gemini Models")
+        try send(#","rootConversationId":"a","modelName":"new-model""#, at: 2, conversation: "h")
+        #expect(store.snapshot.agents.first?.limitGroup == "Gemini Models")
+        try send(#","modelName":"new-model""#, at: 3)
+        let agent = try #require(store.snapshot.agents.first)
+        #expect(agent.limitGroup == nil)
+    }
+
     private func kinds(_ service: String, _ json: String, _ environment: [String: String] = [:]) throws
         -> [AgentEvent.Kind] {
         try connector(for: service).updates(from: HookInput(

@@ -43,6 +43,13 @@ import Testing
         return TankWords(time: TimeText(calendar: calendar, locale: Locale(identifier: "en_GB")), now: now)
     }
 
+    @Test func nonstandardLimitsHaveAReadableRow() {
+        let limit = Limit(name: "30-day", window: .other, level: .unknown)
+        let tank = Tank(account: AccountID(service: .codex), fuel: .reported([limit]))
+        let reading = FuelRules().reading(of: tank, at: now)
+        #expect(words.row(tank, reading) == "Codex, See limits in details")
+    }
+
     @Test func aTankNamesEveryLimit() {
         func spoken(_ name: String, _ group: String?, left: Double?, refuelsAfter hours: Double?) -> String {
             let limit = Limit(

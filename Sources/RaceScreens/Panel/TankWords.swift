@@ -6,6 +6,7 @@ struct TankWords {
     var time = TimeText()
     var now: Date
 
+    let otherLimits = "See limits in details"
     let unknown = "Unknown"
     /// For an agent that is connected.
     let notKnownYet = "Limits not known yet"
@@ -128,6 +129,7 @@ struct TankWords {
         case .unknown: parts.append(state == nil ? "fuel unknown" : notKnownYet)
         case .payPerUse: parts.append(payPerUse)
         case .noLimit: parts.append(noLimit)
+        case .limits(nil, nil): parts.append(otherLimits)
         case .limits(let fiveHour, let weekly):
             parts += [("5-hour limit", fiveHour), ("weekly limit", weekly)].map { name, reading in
                 reading.map { "\(name) \(spoken($0))" }

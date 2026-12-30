@@ -20,6 +20,7 @@ public struct AntigravityActivity: PushConnector {
         let isHelper = parent != conversation
         guard let kind = kind(of: payload, helper: isHelper ? conversation : nil) else { return [] }
 
+        let model = payload.text("modelName")
         var event = AgentEvent(
             agent: AgentID(service: service, session: parent),
             kind: kind,
@@ -27,9 +28,10 @@ public struct AntigravityActivity: PushConnector {
             helper: isHelper ? conversation : nil,
             projectFolder: payload.text("cwd"),
             hostApp: HostApp(environment: input.environment),
-            limitGroup: payload.text("modelName").flatMap(Self.limitGroup),
+            limitGroup: model.flatMap(Self.limitGroup),
             process: input.process
         )
+        if model != nil, event.limitGroup == nil { event.clearsLimitGroup = true }
         switch kind {
         case .helperStarted, .helperFinished: event.helper = nil
         default: break
