@@ -52,7 +52,7 @@ It has not run there yet. GitHub's Macs should have the permission already, but 
 
 It says what it waited for. What was on screen then is in `.build/e2e/failures`, as text. On GitHub, it is attached to the run. Look into the file before you share it: it can hold names from the window for files, such as the folders in its sidebar.
 
-The test app defaults to English. The Dutch run sets its preferred language and locale without changing the Mac. The file replacement check accepts “Replace” and “Vervang”. This does not substitute for a run on a Mac set to Dutch.
+The test app defaults to English. The Dutch run sets its preferred language and locale without changing the Mac. The file replacement check accepts “Replace” and “Vervang” and reports which label appeared in the Dutch run. Unsupported language codes stop the script before cleanup. This does not substitute for a run on a Mac set to Dutch.
 
 For the two-display run, use extended displays. The panel test clicks the actual icon and checks the panel against the display containing that icon. It fails if no second display is detected. Repeat with the menu bar on the other display. Neither hardware coverage nor a non-English system run is confirmed yet.
 
