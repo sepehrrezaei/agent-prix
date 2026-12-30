@@ -69,6 +69,41 @@ enum CodexHookApproval {
         String(name.replacing(/[A-Z]/) { "_" + $0.output }.lowercased().trimmingPrefix("_"))
     }
 
+    /// Scan TOML strings before recognizing tables. A quoted delimiter in a
+    /// comment, literal string or escaped basic string cannot start a table.
+    private struct Strings {
+        private var multiline: UInt8?
+
+        mutating func startsInText(_ line: String) -> Bool {
+            let inside = multiline != nil
+            let bytes = Array(line.utf8)
+            var quote = multiline
+            var i = 0
+            while i < bytes.count {
+                let byte = bytes[i]
+                if quote == nil, byte == 35 { break } // Comment
+                if quote == 34, byte == 92 { i += 2; continue } // Escape
+                guard byte == 34 || byte == 39 else { i += 1; continue }
+                if let quote, byte != quote { i += 1; continue }
+                let triple = i + 2 < bytes.count && bytes[i + 1] == byte && bytes[i + 2] == byte
+                if quote == nil {
+                    quote = byte
+                    if triple { multiline = byte; i += 2 }
+                } else if multiline == nil {
+                    quote = nil
+                } else if triple {
+                    multiline = nil
+                    quote = nil
+                    i += 2
+                    // A fourth or fifth quote belongs to the same closing run.
+                    while i + 1 < bytes.count, bytes[i + 1] == byte { i += 1 }
+                }
+                i += 1
+            }
+            return inside
+        }
+    }
+
     // MARK: Removing
 
     /// The hashes of our hooks by the name of their event: as we write them now or
@@ -110,14 +145,15 @@ enum CodexHookApproval {
         let words = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         var kept: [String] = []
         /// Set inside a text of several lines, where nothing is a table.
-        var textEnd: String?
+        var strings = Strings()
         /// Where `[hooks.state]` alone is, which Codex writes before its first approval.
         var header: Int?
         var hasRemoved = false, hasOthers = false
         var index = 0
         while index < lines.count {
             let line = words[index]
-            if textEnd == nil, isHeaderAlone(line), let place = place(in: line),
+            let inText = strings.startsInText(line)
+            if !inText, isHeaderAlone(line), let place = place(in: line),
                let table = approval(in: words, after: index), isOurs(place, table.hash) {
                 index = table.end
                 hasRemoved = true
@@ -130,14 +166,12 @@ enum CodexHookApproval {
                 }
                 continue
             }
-            if let end = textEnd {
-                if line.contains(end) { textEnd = nil }
-            } else if line.wholeMatch(of: /\[\s*hooks\.state\s*\]/) != nil {
-                header = kept.count
-            } else if line.firstMatch(of: /^\[+\s*hooks\.state\s*\./) != nil {
-                hasOthers = true
-            } else if !line.hasPrefix("#") {
-                textEnd = ["\"\"\"", "'''"].first { line.components(separatedBy: $0).count.isMultiple(of: 2) }
+            if !inText {
+                if line.wholeMatch(of: /\[\s*hooks\.state\s*\]/) != nil {
+                    header = kept.count
+                } else if line.firstMatch(of: /^\[+\s*hooks\.state\s*\./) != nil {
+                    hasOthers = true
+                }
             }
             kept.append(lines[index])
             index += 1
@@ -210,8 +244,10 @@ enum CodexHookApproval {
         var hashes: [String: String] = [:]
         var off: Set<String> = []
         var place: String?
+        var strings = Strings()
         for line in config.split(whereSeparator: \.isNewline) {
             let line = line.trimmingCharacters(in: .whitespaces)
+            if strings.startsInText(line) { continue }
             if line.hasPrefix("[") {
                 place = Self.place(in: line)
             } else if let place {

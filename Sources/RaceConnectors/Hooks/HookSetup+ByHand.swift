@@ -77,8 +77,12 @@ extension HookSetup {
         try checkByHand(guide, helper: HelperLink.bundledIfThere())
     }
 
+    public func problemsByHand(_ guide: HandGuide?) throws -> [String] {
+        try files.compactMap { try problemByHand(in: $0, own: guide?.ownCommands[$0]) }
+    }
+
     func checkByHand(_ guide: HandGuide?, helper: URL) throws -> [String] {
-        let problems = try files.compactMap { try problemByHand(in: $0, own: guide?.ownCommands[$0]) }
+        let problems = try problemsByHand(guide)
         guard problems.isEmpty else { return problems }
         try link.update(to: helper)
         // So that removing finds them, however the app is started then.

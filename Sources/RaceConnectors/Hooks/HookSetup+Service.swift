@@ -49,7 +49,16 @@ extension HookSetup: ServiceSetup {
             String(decoding: settings.data, as: UTF8.self).split(separator: "\n").map(String.init)
         }
         func withoutComma(_ line: String) -> String { line.hasSuffix(",") ? String(line.dropLast()) : line }
-        let after = lines(new)
+        // A wrapper is one JSON string containing the user's entire command.
+        // Diff a display-only copy so that text never reaches the preview.
+        var preview = new
+        if var line = preview["statusLine"], let command = line["command"]?.text,
+           let original = StatusLine.unwrapped(command), !original.isEmpty,
+           let start = command.firstIndex(of: "\n") {
+            line["command"] = .string(String(command[...start]) + "[existing command hidden]\n}")
+            preview["statusLine"] = line
+        }
+        let after = lines(preview)
         return after.map(withoutComma).difference(from: lines(old).map(withoutComma)).insertions.map { change in
             guard case .insert(let offset, _, _) = change else { return "" }
             return after[offset]

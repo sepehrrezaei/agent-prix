@@ -41,12 +41,12 @@ public struct HookSetup: Sendable {
     }
 
     /// Nil for a service that needs no hooks.
-    public init?(service: ServiceID) {
+    public init?(service: ServiceID, environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard let plan = HookPlan.plan(for: service) else { return nil }
         self.init(
             plan: plan,
             files: plan.files(
-                home: URL.homeDirectory, environment: ProcessInfo.processInfo.environment),
+                home: URL.homeDirectory, environment: environment),
             link: .standard,
             notes: SavedFiles.folder.appending(path: "connections", directoryHint: .isDirectory),
             backups: SavedFiles.folder.appending(path: "backups", directoryHint: .isDirectory))

@@ -157,6 +157,12 @@ import Testing
         ]))])
     }
 
+    @Test func aZshStatusLineIsNotRejectedBySh() {
+        let command = StatusLine.wrapped("repeat 2 do echo hello; done", command: ours)
+        #expect(StatusLine.isReadable(line(command)))
+        #expect(!StatusLine.isReadable(line(command + "\n}")))
+    }
+
     /// Runs a command as Claude Code does, in both shells of the Mac.
     private func run(_ command: String, input: String, shell: String) throws -> (output: String, code: Int32) {
         let process = Process(), output = Pipe(), stdin = Pipe()

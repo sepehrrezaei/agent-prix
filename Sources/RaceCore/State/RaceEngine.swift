@@ -127,8 +127,15 @@ public final class RaceEngine {
                 try? await Task.sleep(for: Self.tick, tolerance: .seconds(1))
             }
         })
-        self.connectors = connectors
+        self.connectors = []
         self.updates = continuation
+        addLimitReaders(connectors)
+    }
+
+    /// The socket can listen while the app finds the service settings folders.
+    public func addLimitReaders(_ readers: [any PollConnector]) {
+        guard updates != nil else { return }
+        connectors.append(contentsOf: readers)
         ask()
     }
 

@@ -21,6 +21,7 @@ public final class MenuBarItem: NSObject {
     private var visibility: NSKeyValueObservation?
     /// Set while we change the icon, which macOS reports at once like a drag.
     private var hidesItself = false
+    private var temporaryIcon = false
 
     /// The race that the icon and the panel show.
     var engine: RaceEngine { shown.engine }
@@ -60,6 +61,10 @@ public final class MenuBarItem: NSObject {
         panel.onClose = { [weak self] in
             self?.item.button?.highlight(false)
             self?.leaveDemo()
+            if let self, self.temporaryIcon {
+                self.temporaryIcon = false
+                self.setVisible(self.settings.settings.showsInMenuBar)
+            }
         }
     }
 
@@ -99,8 +104,13 @@ public final class MenuBarItem: NSObject {
             shownIcon = icon
             item.button?.image = icon.image
         }
+        if isShown { temporaryIcon = false }
+        setVisible(isShown || temporaryIcon)
+    }
+
+    private func setVisible(_ isShown: Bool) {
         if item.isVisible != isShown {
-            if !isShown { panel.close() }
+            if !isShown, panel.isVisible { panel.close() }
             hidesItself = true
             item.isVisible = isShown
             hidesItself = false
@@ -133,6 +143,11 @@ public final class MenuBarItem: NSObject {
     /// Never the demo: a notification is about a real agent.
     public func showRace() {
         if endDemo != nil { panel.close() }
+        // A setup window can offer the race even when the icon is hidden.
+        if !item.isVisible {
+            temporaryIcon = true
+            setVisible(true)
+        }
         openPanel()
     }
 

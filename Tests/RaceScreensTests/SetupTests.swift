@@ -27,12 +27,13 @@ final class FakeSetup: ServiceSetup {
         afterwards: SetupStatus = .connected, fails: Bool = false,
         files: [String] = ["/tmp/settings.json"], hasOldCopies: Bool = false,
         isWrongByHand: Bool = false, remark: SetupRemark? = nil, firstWait: Duration = .zero,
-        created: CreatedSince = .onlyOurs, failsLate: Bool = false
+        created: CreatedSince = .onlyOurs, failsLate: Bool = false, clearsRemark: Bool = false
     ) {
         self.failsLate = failsLate
         self.created = created
         self.service = service
-        self.remark = remark
+        self.initialRemark = remark
+        self.clearsRemark = clearsRemark
         wait = OSAllocatedUnfairLock(initialState: firstWait)
         state = OSAllocatedUnfairLock(initialState: (status, 0))
         found = places
@@ -71,13 +72,22 @@ final class FakeSetup: ServiceSetup {
         let file = URL(filePath: "/tmp/settings.json")
         return hasThem ? [BackupItem(service: service, file: file, data: Data("old".utf8))] : []
     }
-    let remark: SetupRemark?
+    private let clearsRemark: Bool
+    private let initialRemark: SetupRemark?
+    var remark: SetupRemark? {
+        if clearsRemark, timesConnected > 0 { return nil }
+        return initialRemark
+    }
     /// At first something is in the way.
     func stepsByHand() throws -> HandGuide {
         let isBlocked = timesChecked.withLock { $0 == 0 }
         return HandGuide(steps: files.map {
             HandStep(file: $0, place: "At the end of the file:", text: isBlocked ? nil : "\"hooks\": {}")
         })
+    }
+    func problemsByHand(_ guide: HandGuide?) throws -> [String] {
+        if isWrongByHand { return ["The status line is broken."] }
+        return status == .notConnected ? ["A comma is missing."] : []
     }
     /// The first check finds a mistake.
     func checkByHand(_ guide: HandGuide?) throws -> [String] {
@@ -243,6 +253,59 @@ extension SetupModel {
         #expect(claude.timesConnected == 1)
         #expect(model.page == .done && model.savedBackup == place)
         #expect(model.outcome.title == "Claude Code is connected" && model.outcome.backup == place)
+    }
+
+    @Test func backShowsTheFirstManualMistakeAndRepairClearsIt() async {
+        let claude = FakeSetup(
+            .claudeCode, .notConnected, remark: SetupRemark("Missing end", stopsNews: false), clearsRemark: true)
+        let model = SetupModel(setups: [claude])
+        await model.look()
+        model.startByHand()
+        await model.findSteps(.claudeCode)
+        await model.leaveByHand()
+        #expect(model.page == .connect)
+        #expect(words(model, .claudeCode) == "A comma is missing.")
+        await model.connect()
+        #expect(model.rows[0].isReady && words(model, .claudeCode) == "Connected")
+    }
+
+    @Test func backChecksOnceAndRefreshSeesTheManualRepair() async {
+        let claude = FakeSetup(.claudeCode, .notConnected)
+        let model = SetupModel(setups: [claude])
+        await model.look()
+        model.startByHand()
+        await model.findSteps(.claudeCode)
+        async let first: Void = model.leaveByHand()
+        async let second: Void = model.leaveByHand()
+        _ = await (first, second)
+        #expect(!model.isLeavingByHand && model.page == .connect)
+        #expect(model.rows[0].handProblem != nil)
+        _ = try? claude.checkByHand(nil)
+        await model.look()
+        #expect(model.rows[0].isReady && model.rows[0].handProblem == nil)
+    }
+
+    @Test func retryShowsCurrentStateInsteadOfTheOldFailure() async {
+        let model = SetupModel(setups: [FakeSetup(.codex, .notConnected, fails: true)])
+        await model.look()
+        await model.connect()
+        await model.look()
+        #expect(model.rows[0].problem != nil)
+        model.page = .connect
+        await model.look()
+        #expect(model.rows[0].problem == nil && model.rows[0].canConnect)
+    }
+
+    @Test func anExternalRepairClearsAFailedConnection() async {
+        let broken = FakeSetup(.codex, .notConnected, fails: true)
+        let model = SetupModel(setups: [broken])
+        await model.look()
+        await model.connect()
+        #expect(model.rows[0].problem != nil)
+        _ = try? broken.checkByHand(nil)
+        _ = try? broken.checkByHand(nil)
+        await model.look()
+        #expect(model.rows[0].isReady)
     }
 
     @Test func connectsByHand() async throws {

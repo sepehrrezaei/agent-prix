@@ -26,6 +26,8 @@ public protocol ServiceSetup: Sendable {
     /// What is still wrong with them, in words. Empty once it is connected.
     /// `guide` is the one that the user followed, if we still have it.
     func checkByHand(_ guide: HandGuide?) throws -> [String]
+    /// Recheck edited files without installing the helper or writing notes.
+    func problemsByHand(_ guide: HandGuide?) throws -> [String]
     /// Takes out only what `connect` added, also when it was added by hand.
     func remove() throws
     /// Puts a whole file back, or changes nothing. Only to a place of

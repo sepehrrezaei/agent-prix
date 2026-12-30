@@ -86,6 +86,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         NSApp.mainMenu = AppMenu.make()
         startRace()
+        Task {
+            if demo == nil {
+                await RaceConnectors.findSettingsFolders()
+                engine.addLimitReaders(RaceConnectors.poll)
+            }
+            finishLaunching(startedAtLogin: startedAtLogin)
+        }
+    }
+
+    private func finishLaunching(startedAtLogin: Bool) {
         Task.detached(priority: .background) { DiskImageBackup().cleanUp() }
         menuBarItem = MenuBarItem(engine: engine, settings: settings) { [settingsWindow] in settingsWindow.show() }
         menuBarItem?.start = panelStart
@@ -158,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.use(connected: [])
         panelStart?.onLook = { [engine] in engine.use(connected: $0) }
         do {
-            try engine.start(connectors: RaceConnectors.poll + [localModels])
+            try engine.start(connectors: [localModels])
         } catch {
             // Most likely another copy already runs. The panel then says so.
             panelStart?.cannotListen(error)
@@ -174,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showConnected() {
         Task {
             await panelStart?.lookForConnections()
-            showRace()
+            menuBarItem?.showRace()
         }
     }
 

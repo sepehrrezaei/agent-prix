@@ -11,6 +11,22 @@ import Testing
             folder: tool.folder, timeLimit: timeLimit)
     }
 
+    @Test func finderUsesOnlyMissingSettingsFolders() async throws {
+        let shell = try FakeTool("""
+            echo 'startup noise'
+            export CODEX_HOME='/tmp/codex settings' CLAUDE_CONFIG_DIR='/tmp/claude' OTHER='/tmp/unrelated'
+            /bin/sh -c "$4"
+            """)
+        var environment = shell.finder.environment
+        environment["SHELL"] = shell.path
+        let folders = await LoginShell.settingsFolders(environment: environment)
+        #expect(folders == ["CODEX_HOME": "/tmp/codex settings", "CLAUDE_CONFIG_DIR": "/tmp/claude"])
+        environment["CODEX_HOME"] = "/explicit"
+        #expect(await LoginShell.settingsFolders(environment: environment) == ["CLAUDE_CONFIG_DIR": "/tmp/claude"])
+        environment["SHELL"] = "/does/not/exist"
+        #expect(await LoginShell.settingsFolders(environment: environment).isEmpty)
+    }
+
     @Test func givesTheOutput() async throws {
         let tool = try FakeTool(#"printf '%s|' "$@"; echo private >&2; read -r line || echo no input"#)
         let output = try #require(await command(tool).output())
