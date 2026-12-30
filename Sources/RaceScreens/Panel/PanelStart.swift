@@ -33,7 +33,10 @@ public final class PanelStart {
         }
     }
 
-    enum Failure { case alreadyRunning, other }
+    enum Failure: Equatable {
+        case alreadyRunning, other
+        case pathOccupied(String)
+    }
 
     /// Nil until we have looked.
     private(set) var connections: Connections?
@@ -76,7 +79,11 @@ public final class PanelStart {
 
     /// The app cannot receive news from agents.
     public func cannotListen(_ error: any Error) {
-        failure = (error as? SocketError) == .alreadyRunning ? .alreadyRunning : .other
+        switch error as? SocketError {
+        case .alreadyRunning: failure = .alreadyRunning
+        case .pathOccupied(let path): failure = .pathOccupied(path)
+        default: failure = .other
+        }
     }
 }
 
@@ -150,6 +157,9 @@ struct PanelContent: Equatable {
             title = "\(AppIdentity.displayName) is already open"
             text = "Another copy gets the news from your agents. "
                 + "To quit this one, right-click its icon in the menu bar."
+        case .pathOccupied(let path):
+            title = "The connection path is in use"
+            text = "Quit the app. In Finder, move the item at \(path) to a safe place, then reopen the app."
         case .other:
             title = "Your agents cannot reach this app"
             text = "Right-click its icon in the menu bar to quit it, and then open it again."

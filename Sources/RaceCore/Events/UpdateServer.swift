@@ -98,7 +98,7 @@ public final class UpdateServer: @unchecked Sendable {
             throw SocketError.system(call: "lstat", errno: errno)
         }
         guard info.st_mode & S_IFMT == S_IFSOCK else {
-            throw SocketError.system(call: "bind", errno: EADDRINUSE)
+            throw SocketError.pathOccupied(path)
         }
         return info
     }
@@ -114,13 +114,22 @@ public final class UpdateServer: @unchecked Sendable {
         }
     }
 
-    private static func removeStaleSocket(at path: String, old: stat) throws {
+    private static func requireRefusal(at path: String) throws {
         let probe = socket(AF_UNIX, SOCK_STREAM, 0)
         guard probe >= 0 else { throw SocketError.system(call: "socket", errno: errno) }
         defer { close(probe) }
         let result = UnixSocket.withAddress(path) { Darwin.connect(probe, $0, $1) }
         if result == 0 { throw SocketError.alreadyRunning }
         guard errno == ECONNREFUSED else { throw SocketError.system(call: "connect", errno: errno) }
+    }
+
+    private static func removeStaleSocket(at path: String, old: stat) throws {
+        try requireRefusal(at: path)
+        // A full accept queue can also refuse a connection on macOS. Give
+        // a busy listener a chance to drain it. Sustained overload can
+        // still look like a stale socket after both probes.
+        usleep(50_000)
+        try requireRefusal(at: path)
         guard let current = try socketInfo(path),
               current.st_dev == old.st_dev, current.st_ino == old.st_ino else { throw SocketError.alreadyRunning }
         guard unlink(path) == 0 else { throw SocketError.system(call: "unlink", errno: errno) }

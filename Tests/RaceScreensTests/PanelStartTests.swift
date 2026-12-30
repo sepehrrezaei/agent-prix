@@ -121,6 +121,16 @@ import Testing
         #expect(shown.limitsText == nil)
     }
 
+    @Test func aBlockedSocketNamesTheItemToMove() {
+        let start = makeStart(.connected)
+        let path = "/tmp/example/events.sock"
+        start.cannotListen(SocketError.pathOccupied(path))
+        let shown = content(start)
+        #expect(shown.text.contains(path))
+        #expect(shown.text.contains("move the item"))
+        #expect(!shown.offersStart)
+    }
+
     @Test func aSecondCopySaysSo() async {
         let start = makeStart(.connected)
         start.cannotListen(SocketError.alreadyRunning)

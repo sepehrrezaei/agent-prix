@@ -114,8 +114,30 @@ private func event(_ session: String, _ kind: AgentEvent.Kind = .working) -> Con
         try contents.write(to: file)
         test.server.stop()
         #expect(try Data(contentsOf: file) == contents)
-        #expect(throws: SocketError.self) { try test.start() }
+        #expect(throws: SocketError.pathOccupied(test.path)) { try test.start() }
         #expect(try Data(contentsOf: file) == contents)
+    }
+
+    @Test func foldersAndLinksAlsoBlockTheSocketPath() throws {
+        let test = TestServer()
+        let files = FileManager.default
+        try files.createDirectory(atPath: test.path, withIntermediateDirectories: true)
+        #expect(throws: SocketError.pathOccupied(test.path)) { try test.start() }
+        try files.removeItem(atPath: test.path)
+        try files.createSymbolicLink(atPath: test.path, withDestinationPath: "missing")
+        #expect(throws: SocketError.pathOccupied(test.path)) { try test.start() }
+        #expect(try files.destinationOfSymbolicLink(atPath: test.path) == "missing")
+    }
+
+    @Test func stoppingAnOldServerKeepsTheReplacementSocket() async throws {
+        let test = TestServer()
+        let old = UpdateServer(path: test.path)
+        try old.start { _ in }
+        try FileManager.default.removeItem(atPath: test.path)
+        try test.start()
+        old.stop()
+        try #require(UpdateSender.send([event("replacement")], to: test.path))
+        #expect(await test.next(1) == [event("replacement")])
     }
 
     @Test func simultaneousStartsKeepOneReachableListener() async throws {
