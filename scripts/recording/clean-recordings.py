@@ -15,7 +15,6 @@ import collections
 import glob
 import json
 import os
-import re
 import sys
 
 EVENTS = {
@@ -30,11 +29,12 @@ TOOLS = {
 }
 AGENTS = {"default", "Explore", "general-purpose", "Plan", "research"}
 # A person can give a local model any name.
-MODEL = re.compile(r"(claude|gemini|gpt)-[a-z0-9.-]{1,40}")
+# Keep only the exact names reviewed in the checked-in fixtures.
+MODEL = {"claude-haiku-5-5", "gemini-helium-high", "gemini-helium-low", "gpt-6.3-astra"}
 
 ID, LOG, FOLDER, TEXT, PLAIN = "id", "log", "folder", "text", "plain"
 
-# What to do with each field. A set or a pattern holds the values that are kept,
+# What to do with each field. A set holds the values that are kept,
 # and PLAIN means numbers, true and false. A dictionary describes the fields
 # inside, and a list with one entry describes every entry.
 FIELDS = {
@@ -103,8 +103,6 @@ class Cleaner:
         if rule == FOLDER:
             return "/sample/project"
         if isinstance(rule, set) and value in rule:
-            return value
-        if isinstance(rule, re.Pattern) and rule.fullmatch(value):
             return value
         return "removed"
 

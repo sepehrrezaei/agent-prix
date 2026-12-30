@@ -5,6 +5,8 @@ These tests start the real app and use it like a person does: they click its ico
 ```bash
 ./scripts/e2e.sh            # everything
 ./scripts/e2e.sh Backup     # only the tests with "Backup" in their name
+E2E_LANGUAGE=nl ./scripts/e2e.sh
+E2E_TWO_DISPLAYS=1 ./scripts/e2e.sh Panel
 ```
 
 ## What you need
@@ -44,13 +46,15 @@ It has not run there yet. GitHub's Macs should have the permission already, but 
 - **Real agents.** Their events are recordings, and their limits are made up. A new version of an agent can behave in another way, see [recorded-events.md](recorded-events.md).
 - **Notifications and "Open at login".** The Mac asks a person about both.
 - **How it looks.** A person has to compare the pictures that the other checks draw.
-- A click in another app, which also closes the panel, a second screen, and times that take minutes, such as a car that parks. The other tests cover the times.
+- A click in another app, which also closes the panel, and times that take minutes, such as a car that parks. The other tests cover the times.
 
 ## When a test fails
 
 It says what it waited for. What was on screen then is in `.build/e2e/failures`, as text. On GitHub, it is attached to the run. Look into the file before you share it: it can hold names from the window for files, such as the folders in its sidebar.
 
-The tests start the app in English. If the Mac still asks in another language whether to replace a file, the tests that press “Replace” fail.
+The test app defaults to English. The Dutch run sets its preferred language and locale without changing the Mac. The file replacement check accepts “Replace” and “Vervang”. This does not substitute for a run on a Mac set to Dutch.
+
+For the two-display run, use extended displays. The panel test clicks the actual icon and checks the panel against the display containing that icon. It fails if no second display is detected. Repeat with the menu bar on the other display. Neither hardware coverage nor a non-English system run is confirmed yet.
 
 ## Add a test
 

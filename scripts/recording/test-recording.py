@@ -42,6 +42,11 @@ class CleanerTests(unittest.TestCase):
             SECRET, environment={"TERM_PROGRAM": SECRET, SECRET: SECRET},
             processes=[{"pid": 1, "name": "/x/" + SECRET}])))
 
+    def test_private_model_names_are_removed(self):
+        for key in ("model", "modelName"):
+            for name in ("claude-private", "gemini-helium-high-client", "gpt-6.3-astra.internal"):
+                self.assertEqual(clean({key: name})["payload"][key], "removed")
+
     def test_what_the_tests_need_stays(self):
         payload = {
             "session_id": "abc", "hook_event_name": "Notification", "notification_type": "permission_prompt",
