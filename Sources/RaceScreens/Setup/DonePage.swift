@@ -102,8 +102,8 @@ struct DonePage: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 if outcome.hasWorked {
-                    Text("\(AppIdentity.displayName) lives in the menu bar, at the top of your screen. "
-                        + "Click the car icon to see the race.")
+                    Text("Open the race here or click the car in the menu bar. "
+                        + "If you hid the icon, it appears only while the race is open.")
                 }
                 if let backup = outcome.backup {
                     Text("Your backup is at \(backup.pathForPeople). We don’t keep its password.")

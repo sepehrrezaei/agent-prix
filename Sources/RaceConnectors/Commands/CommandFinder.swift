@@ -80,6 +80,29 @@ actor LoginShell {
         return folders
     }
 
+    /// Finder does not inherit exported settings folders from a terminal.
+    /// Ask for only these paths, ignoring text printed by shell startup files.
+    static func settingsFolders(environment: [String: String]) async -> [String: String]? {
+        let keys = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].filter { environment[$0] == nil }
+        guard !keys.isEmpty else { return [:] }
+        let marker = UUID().uuidString
+        let script = keys.map { key in
+            "printf '\\n\(marker)\(key)='; /usr/bin/printenv \(key) || true"
+        }.joined(separator: "; ") + "; printf '\\n'"
+        let command = Command(
+            executable: environment["SHELL"] ?? "/bin/zsh", arguments: ["-l", "-i", "-c", script],
+            environment: environment, folder: FileManager.default.temporaryDirectory, timeLimit: .seconds(5))
+        guard let data = await command.output(), let output = String(data: data, encoding: .utf8) else { return nil }
+        var result: [String: String] = [:]
+        for key in keys {
+            let prefix = marker + key + "="
+            guard let line = output.split(separator: "\n").last(where: { $0.hasPrefix(prefix) }) else { return nil }
+            let path = String(line.dropFirst(prefix.count))
+            if path.hasPrefix("/") || path.hasPrefix("~/") { result[key] = path }
+        }
+        return result
+    }
+
     private static func askForFolders() async -> [String] {
         let environment = ProcessInfo.processInfo.environment
         // A mark, because shell settings may print text of their own.

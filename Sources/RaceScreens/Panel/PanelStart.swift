@@ -71,7 +71,11 @@ public final class PanelStart {
     }
 
     public func lookForConnections() async {
-        let found = await Task.detached { [findSetups] in Connections(findSetups()) }.value
+        let found = await Task.detached { [findSetups] () -> Connections? in
+            let setups = findSetups()
+            return setups.isEmpty ? nil : Connections(setups)
+        }.value
+        guard let found else { return }
         // Even the same value would draw the panel again.
         if connections != found { connections = found }
         onLook?(Set(found.ready + found.waiting))

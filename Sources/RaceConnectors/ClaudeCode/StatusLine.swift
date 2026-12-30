@@ -89,9 +89,16 @@ enum StatusLine {
     /// pipe, because it can hold private text and other programs see arguments.
     static func isReadable(_ settings: JSONText) -> Bool {
         guard callsHelper(settings), let command = settings["statusLine"]?["command"]?.text else { return true }
+        // Claude documents a shell command without committing to one shell.
+        // Warn only if neither of the Mac shells we support can parse it.
+        return parses(command, shell: "/bin/sh") || parses(command, shell: "/bin/zsh")
+    }
+
+    private static func parses(_ command: String, shell: String) -> Bool {
         let process = Process(), input = Pipe()
-        process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-n"]
+        process.executableURL = URL(filePath: shell)
+        process.environment = [:]
+        process.arguments = ["-fn"]
         process.standardInput = input
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

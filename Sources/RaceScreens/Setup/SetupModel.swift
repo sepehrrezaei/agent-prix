@@ -46,7 +46,7 @@ final class SetupModel {
         /// The line below the name in Settings.
         var connectionWords: String {
             if let problem { return problem }
-            if isWrongByHand, let handProblem { return handProblem }
+            if let handProblem { return handProblem }
             switch status {
             case nil: return "Looking…"
             case .connected: return remark?.text ?? "Connected"
@@ -68,7 +68,7 @@ final class SetupModel {
         /// The line below the name.
         var words: String {
             if let problem { return problem }
-            if isWrongByHand, let handProblem { return handProblem }
+            if let handProblem { return handProblem }
             switch status {
             case nil: return "Looking…"
             case .connected: return remark?.text ?? "Connected"
@@ -178,21 +178,35 @@ final class SetupModel {
         timesLooked += 1
         let number = timesLooked
         let setups = await Task.detached { [findSetups] in findSetups() }.value
-        typealias Found = (any ServiceSetup, SetupStatus, Bool, Bool, SetupRemark?, Set<SetupPlace>)
+        if rows.isEmpty { rows = setups.map { Row(setup: $0) } }
+        typealias Found = (any ServiceSetup, SetupStatus, Bool, Bool, SetupRemark?, Set<SetupPlace>, [String]?)
         await withTaskGroup(of: Found.self) { group in
             for setup in setups {
+                let recheck = page == .connect && rows.contains { $0.id == setup.service && $0.handProblem != nil }
+                let guide = try? handGuides[setup.service]?.get()
                 group.addTask {
-                    (setup, setup.status, setup.canRemove, setup.hasOldCopies, setup.remark, await setup.places())
+                    var problems: [String]?
+                    if recheck {
+                        do { problems = try setup.problemsByHand(guide) }
+                        catch { problems = [error.localizedDescription] }
+                    }
+                    return (setup, setup.status, setup.canRemove, setup.hasOldCopies, setup.remark,
+                            await setup.places(), problems)
                 }
             }
-            for await (setup, status, canRemove, hasOldCopies, remark, places) in group {
+            for await (setup, status, canRemove, hasOldCopies, remark, places, problems) in group {
                 // A look that began later may be done already, and knows better.
                 guard number > lastLook[setup.service, default: 0] else { continue }
                 lastLook[setup.service] = number
+                if let problems { handProblems[setup.service] = problems }
                 change(setup.service) { row in
                     // What is found starts switched on, and only the first time.
                     if row.status == nil || row.status == .notFound {
                         row.isChosen = status == .notConnected && wanted?.contains(row.id) != false
+                    }
+                    if row.status != status || page == .connect { row.problem = nil }
+                    if let problems {
+                        row.handProblem = problems.isEmpty ? nil : problems.joined(separator: "\n")
                     }
                     row.setup = setup
                     row.status = status
@@ -236,16 +250,32 @@ final class SetupModel {
         byHand = rows.filter(\.canConnectByHand).map(\.id)
         // Steps made from a file that is half done could take a mistake for a
         // text of the user, so the first ones stay until all is well.
-        let wrong = Set(rows.filter(\.isWrongByHand).map(\.id))
+        let wrong = Set(rows.filter { $0.handProblem != nil }.map(\.id))
         handProblems = handProblems.filter { wrong.contains($0.key) }
         handGuides = handGuides.filter { wrong.contains($0.key) }
         page = .byHand
     }
 
-    /// Checks also what the user did not, so that the page before this one never
-    /// calls something connected that is not.
+    private(set) var isLeavingByHand = false
+
+    @ObservationIgnored private var guideDates: [ServiceID: [Date?]] = [:]
+
+    private nonisolated static func modificationDates(_ setup: any ServiceSetup) -> [Date?] {
+        setup.files.map { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+    }
+
+    /// Just reading a guide is not an attempt to connect.
     func leaveByHand() async {
-        for service in byHand where handGuides[service] != nil { await checkByHand(service) }
+        guard page == .byHand, !isLeavingByHand else { return }
+        isLeavingByHand = true
+        defer { isLeavingByHand = false }
+        for service in byHand where handGuides[service] != nil {
+            guard let setup = rows.first(where: { $0.id == service })?.setup else { continue }
+            let dates = await Task.detached { Self.modificationDates(setup) }.value
+            if handProblems[service] != nil || guideDates[service] != dates {
+                await checkByHand(service)
+            }
+        }
         // Unless all is well, which has a page of its own.
         if page == .byHand { page = .connect }
     }
@@ -258,7 +288,11 @@ final class SetupModel {
     func findSteps(_ service: ServiceID) async {
         if case .success(let guide) = handGuides[service], !guide.isBlocked { return }
         guard let setup = rows.first(where: { $0.id == service })?.setup else { return }
-        handGuides[service] = await Task.detached { Result { try setup.stepsByHand() } }.value
+        let (dates, guide) = await Task.detached {
+            (Self.modificationDates(setup), Result { try setup.stepsByHand() })
+        }.value
+        guideDates[service] = dates
+        handGuides[service] = guide
     }
 
     func checkByHand(_ service: ServiceID) async {
@@ -269,11 +303,12 @@ final class SetupModel {
         let problems = await Task.detached { () -> [String] in
             do { return try setup.checkByHand(guide) } catch { return [error.localizedDescription] }
         }.value
+        leaveOutEarlierLooks(at: service)
         handProblems[service] = problems
         change(service) {
             $0.handProblem = problems.isEmpty ? nil : problems.joined(separator: "\n")
             // Of an earlier try, which no longer matters.
-            if problems.isEmpty { $0.problem = nil }
+            $0.problem = nil
         }
         if problems.isEmpty { onConnect(service) }
         await look()

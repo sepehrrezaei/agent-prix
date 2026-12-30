@@ -73,13 +73,13 @@ Local models from Ollama, LM Studio and llama.cpp can be added in Settings. They
 - **Claude's separate weekly limit for one model.** Claude Code's [status line](https://code.claude.com/docs/en/statusline) reports only the 5-hour limit and the total weekly limit.
 - **Agents that run in the cloud or on another computer.** The app only sees this Mac.
 - **A local model at an unusual address.** Claude Code then counts as using your Claude subscription. Only Ollama and LM Studio at their usual addresses are recognised.
-- **A settings folder that only your shell knows.** If you set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` there, an app opened from Finder does not see it.
+- **Settings folders set in only one terminal session.** When launched from Finder, Agent Prix checks your login shell for exported `CLAUDE_CONFIG_DIR` and `CODEX_HOME` paths. Restart Agent Prix after changing them. If the shell does not answer within five seconds, the app retries automatically. You can watch the race while connection setup waits for the correct folders.
 
 Which event means what is in [docs/recorded-events.md](docs/recorded-events.md).
 
 ## What it changes on your Mac
 
-Nothing, until you connect an agent. The window names the files first, and "See changes" shows the exact lines. Before that, you can save a backup that only your password opens. Then the app adds its lines to:
+Nothing, until you connect an agent. The window names the files first, and "See changes" shows the lines to add, hiding your own status line command. Before that, you can save a backup that only your password opens. Then the app adds its lines to:
 
 | Service | File |
 |---|---|

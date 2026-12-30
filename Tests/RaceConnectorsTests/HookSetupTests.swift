@@ -81,6 +81,21 @@ import Testing
         #expect(try files.contentsOfDirectory(atPath: home.appending(path: "notes").path()).isEmpty)
     }
 
+    @Test func previewKeepsTheOriginalStatusCommandPrivate() throws {
+        let path = ".claude/settings.json"
+        let original = #"{"statusLine":{"type":"command","command":"echo private-value"}}"#
+        try write(original, path)
+        let claude = try setup(.claudeCode)
+        let shown = try claude.changes().flatMap(\.addedLines).joined(separator: "\n")
+        #expect(!shown.contains("private-value"))
+        #expect(shown.contains("--service") && shown.contains("existing command"))
+        #expect(text(path) == original)
+        try claude.connect(helper: helper)
+        #expect(text(path)?.contains("private-value") == true)
+        try claude.remove()
+        #expect(text(path) == original)
+    }
+
     /// What people see first is what happens then, and never their own settings.
     @Test(arguments: places)
     func showsExactlyTheLinesItAdds(service: ServiceID, path: String) throws {
@@ -313,6 +328,10 @@ import Testing
         #expect(setup.status == .notConnected)
         #expect(try setup.stepsByHand().steps.map(\.text) == [guide.steps.last?.text])
         #expect(try setup.stepsByHand().ownCommands[setup.files[0]] == "mine")
+        #expect(setup.remark != nil)
+        try setup.connect(helper: helper)
+        #expect(setup.status == .connected && setup.remark == nil)
+        try use(before + "mine")
         try setup.remove()
         #expect(try json(path)["statusLine"] == JSONText(Data(original.utf8))?["statusLine"])
     }
@@ -909,6 +928,12 @@ import Testing
         ] {
             #expect(try cleaned(config) == config, "\(config)")
         }
+        let quotes = String(repeating: "\"", count: 3)
+        let embedded = "note = \(quotes)\n\\\(quotes)\n\(ours)[example]\n\(quotes)\n"
+        #expect(try cleaned(embedded) == embedded)
+        #expect(CodexHookApproval.approvedHashes(in: embedded).isEmpty)
+        let comment = "title = \"mine\" # \(quotes)\n"
+        #expect(try cleaned(comment + ours) == comment)
         #expect(try cleaned(ours) == "")
         #expect(try cleaned(ours + "\n[b]\n") == "[b]\n")
         #expect(try cleaned("a = 1\n\n\(ours)[b]\n") == "a = 1\n\n[b]\n")

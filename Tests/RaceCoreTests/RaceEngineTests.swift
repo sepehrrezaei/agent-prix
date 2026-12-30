@@ -61,13 +61,15 @@ import Testing
         let folder = "/tmp/race-\(UUID().uuidString)"
         defer { try? FileManager.default.removeItem(atPath: folder) }
         let engine = RaceEngine(socketPath: folder + "/events.sock")
-        try engine.start(connectors: [Asked()])
+        try engine.start(connectors: [])
         defer { engine.stop() }
 
         let id = AgentID(service: .claudeCode, session: "a")
         #expect(UpdateSender.send([.agent(AgentEvent(agent: id, kind: .working, time: Date()))],
                                   to: folder + "/events.sock"))
-        while engine.snapshot.agents.isEmpty || engine.snapshot.tanks.isEmpty {
+        while engine.snapshot.agents.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        engine.addLimitReaders([Asked()])
+        while engine.snapshot.tanks.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(engine.snapshot.agents.map(\.id) == [id])

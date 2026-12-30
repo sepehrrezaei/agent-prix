@@ -21,6 +21,7 @@ public final class MenuBarItem: NSObject {
     private var visibility: NSKeyValueObservation?
     /// Set while we change the icon, which macOS reports at once like a drag.
     private var hidesItself = false
+    private var temporaryIcon = false
 
     /// The race that the icon and the panel show.
     var engine: RaceEngine { shown.engine }
@@ -60,6 +61,10 @@ public final class MenuBarItem: NSObject {
         panel.onClose = { [weak self] in
             self?.item.button?.highlight(false)
             self?.leaveDemo()
+            if let self, self.temporaryIcon {
+                self.temporaryIcon = false
+                self.setVisible(self.settings.settings.showsInMenuBar)
+            }
         }
     }
 
@@ -99,8 +104,13 @@ public final class MenuBarItem: NSObject {
             shownIcon = icon
             item.button?.image = icon.image
         }
+        if isShown { temporaryIcon = false }
+        setVisible(isShown || temporaryIcon)
+    }
+
+    private func setVisible(_ isShown: Bool) {
         if item.isVisible != isShown {
-            if !isShown { panel.close() }
+            if !isShown, panel.isVisible { panel.close() }
             hidesItself = true
             item.isVisible = isShown
             hidesItself = false
@@ -133,7 +143,29 @@ public final class MenuBarItem: NSObject {
     /// Never the demo: a notification is about a real agent.
     public func showRace() {
         if endDemo != nil { panel.close() }
-        openPanel()
+        // A setup window can offer the race even when the icon is hidden.
+        if !item.isVisible {
+            temporaryIcon = true
+            setVisible(true)
+            Task { [weak self] in
+                // The new status window can start at the origin, far from the menu bar.
+                for _ in 0..<100 {
+                    do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                    guard let self, temporaryIcon, !panel.isVisible else { return }
+                    if let window = item.button?.window, let screen = window.screen,
+                        window.frame.intersects(screen.frame), window.frame.maxY >= screen.frame.maxY - 1
+                    {
+                        openPanel()
+                        return
+                    }
+                }
+                guard let self, temporaryIcon, !panel.isVisible else { return }
+                temporaryIcon = false
+                setVisible(settings.settings.showsInMenuBar)
+            }
+        } else if !temporaryIcon {
+            openPanel()
+        }
     }
 
     func togglePanel() {
@@ -342,7 +374,7 @@ final class MenuBarPanel: NSPanel {
     private static let gap: CGFloat = 4
     private static let margin: CGFloat = 8
 
-    private var iconFrame: CGRect? {
+    var iconFrame: CGRect? {
         guard let anchor, let window = anchor.window else { return nil }
         return window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
     }

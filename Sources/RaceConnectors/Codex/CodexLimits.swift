@@ -12,8 +12,8 @@ public struct CodexLimits: PollConnector {
     private let locate: @Sendable (CommandFinder) async -> String?
     private let timeLimit: Duration
 
-    public init() {
-        self.init(finder: CommandFinder(), timeLimit: .seconds(15)) { finder in
+    public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+        self.init(finder: CommandFinder(environment: environment), timeLimit: .seconds(15)) { finder in
             let inApps = ["/Applications", "\(finder.home)/Applications"].flatMap { folder in
                 [
                     "\(folder)/ChatGPT.app/Contents/Resources/codex",

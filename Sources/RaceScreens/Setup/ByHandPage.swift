@@ -41,8 +41,10 @@ struct ByHandPage: View {
                     Button("Done") { model.finishByHand() }.buttonStyle(SetupButtonStyle())
                 }
                 Button("Back") { Task { await model.leaveByHand() } }.buttonStyle(SetupButtonStyle())
+                if model.isLeavingByHand { ProgressView("Checking…").controlSize(.small) }
             }
         }
+        .disabled(model.isLeavingByHand)
         .padding(.init(top: 28, leading: 32, bottom: 28, trailing: 32))
     }
 }

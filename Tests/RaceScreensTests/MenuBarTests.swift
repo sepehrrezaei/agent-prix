@@ -234,6 +234,26 @@ extension PanelsOneAtATime {
         #expect(left(1_450, on: after) == 1_448)
     }
 
+    @Test func setupCanShowTheRaceWithTheIconHidden() async throws {
+        let setup = Setup()
+        defer { try? FileManager.default.removeItem(at: setup.file) }
+        setup.settings.settings.showsInMenuBar = false
+        try await eventually { !setup.item.isVisible }
+        setup.item.showRace()
+        try await eventually { setup.item.isPanelOpen || !setup.item.isVisible }
+        try #require(setup.item.isPanelOpen && setup.item.isVisible)
+        #expect(!setup.settings.settings.showsInMenuBar)
+        try await Task.sleep(for: .seconds(1))
+        let panel = setup.item.panel
+        let icon = try #require(panel.iconFrame)
+        let screen = try #require(panel.iconWindow?.screen)
+        let expected = MenuBarPanel.topLeft(below: icon, width: panel.frame.width, on: screen.visibleFrame)
+        #expect(abs(panel.frame.minX - expected.x) <= 1)
+        #expect(abs(panel.frame.maxY - expected.y) <= 1)
+        setup.item.togglePanel()
+        #expect(!setup.item.isPanelOpen && !setup.item.isVisible)
+    }
+
     @Test func theIconCanBeHiddenAndShownAgain() async throws {
         let setup = Setup()
         defer { try? FileManager.default.removeItem(at: setup.file) }
