@@ -2,7 +2,7 @@ import Foundation
 import os
 import RaceCore
 
-/// Saves a backup as an encrypted disk image, with the Mac's own `hdiutil`. A
+/// Saves a backup as an encrypted disk image, using macOS disk tools. A
 /// double click in Finder opens it, also without this app.
 ///
 /// The files are written straight into the opened image, so there is never an
@@ -23,6 +23,12 @@ public struct DiskImageBackup: SettingsBackup {
 
     /// For the image until it is complete.
     var workFolder = URL.temporaryDirectory
+
+    // Image commands and forced eject arrived in different macOS releases.
+    var usesDiskImages = ProcessInfo.processInfo.isOperatingSystemAtLeast(
+        OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+    var usesEject = ProcessInfo.processInfo.isOperatingSystemAtLeast(
+        OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0))
 
     public init() {}
 
@@ -64,7 +70,7 @@ public struct DiskImageBackup: SettingsBackup {
                 // Such an image opens with any password.
                 guard try isEncrypted(image) else { throw Problem.notProtected }
                 var content: BackupContent?
-                try open(image, in: folder, password: Self.typed(password), more: ["-readonly"]) { volume in
+                try open(image, in: folder, password: Self.typed(password), readOnly: true) { volume in
                     content = try BackupList.content(of: volume)
                 }
                 guard let content else { throw Problem.cannotOpen }
@@ -129,10 +135,15 @@ public struct DiskImageBackup: SettingsBackup {
         let manager = FileManager.default
         let image = folder.appending(path: "backup.dmg").path(percentEncoded: false)
         let megabytes = 10 + 2 * contents.values.reduce(0) { $0 + $1.count } / 1_000_000
-        try hdiutil([
-            "create", "-size", "\(megabytes)m", "-fs", "HFS+", "-volname", "\(AppIdentity.displayName) backup",
-            "-encryption", "AES-256", "-stdinpass", image,
-        ], password: password)
+        let name = "\(AppIdentity.displayName) backup"
+        let size = "\(megabytes)m"
+        if usesDiskImages {
+            try run(["image", "create", "blank", "--encrypt", "--stdinpassphrase", "--fs", "APFS",
+                     "--size", size, "--volumeName", name, image], password: password, modern: true)
+        } else {
+            try run(["create", "-size", size, "-fs", "HFS+", "-volname", name,
+                     "-encryption", "AES-256", "-stdinpass", image], password: password)
+        }
 
         try open(image, in: folder, password: password) { volume in
             for (name, data) in contents {
@@ -144,7 +155,7 @@ public struct DiskImageBackup: SettingsBackup {
             }
         }
         // Someone may need this file one day, so it is worth a look now.
-        try open(image, in: folder, password: password, more: ["-readonly"]) { volume in
+        try open(image, in: folder, password: password, readOnly: true) { volume in
             for (name, data) in contents {
                 guard try Data(contentsOf: volume.appending(path: name)) == data else { throw Problem.failed }
             }
@@ -169,9 +180,11 @@ public struct DiskImageBackup: SettingsBackup {
     }
 
     /// The user has it open in Finder.
+    // diskutil image info takes one image and can prompt for its password.
+    // Keep hdiutil for the mounted-image list and password-free encryption check.
     private func isOpen(_ image: URL) -> Bool {
         let output = Pipe()
-        guard (try? hdiutil(["info"], output: output)) != nil,
+        guard (try? run(["info"], output: output)) != nil,
               let words = try? output.fileHandleForReading.readToEnd() else { return false }
         let open = String(decoding: words, as: UTF8.self).split(separator: "\n").compactMap { line in
             line.hasPrefix("image-path") ? line.split(separator: ":", maxSplits: 1).last : nil
@@ -202,18 +215,32 @@ public struct DiskImageBackup: SettingsBackup {
     // MARK: The command
 
     private func open(
-        _ image: String, in folder: URL, password: Data, more: [String] = [], _ work: (URL) throws -> Void
+        _ image: String, in folder: URL, password: Data, readOnly: Bool = false, _ work: (URL) throws -> Void
     ) throws {
         let volume = Self.volume(in: folder)
         let path = volume.path(percentEncoded: false)
         try FileManager.default.createDirectory(at: volume, withIntermediateDirectories: true)
-        try hdiutil(
-            ["attach", image, "-stdinpass", "-nobrowse", "-noautoopen", "-mountpoint", path] + more, password: password)
+        if usesDiskImages {
+            let options = readOnly ? ["--readOnly"] : []
+            try run(["image", "attach", "--stdinpassphrase", "--nobrowse", "--mountPoint", path]
+                    + options + [image], password: password, modern: true)
+        } else {
+            try run(["attach", image, "-stdinpass", "-nobrowse", "-noautoopen", "-mountpoint", path]
+                    + (readOnly ? ["-readonly"] : []), password: password)
+        }
         let result = Result { try work(volume) }
-        do { try hdiutil(["detach", path]) }
+        do { try eject(path) }
         // Something else, like Spotlight, can still look at it.
-        catch { try hdiutil(["detach", path, "-force"]) }
+        catch { try eject(path, force: true) }
         try result.get()
+    }
+
+    private func eject(_ path: String, force: Bool = false) throws {
+        if usesEject {
+            try run(force ? ["eject", "force", path] : ["eject", path], modern: true)
+        } else {
+            try run(["detach", path] + (force ? ["-force"] : []))
+        }
     }
 
     private static func volume(in folder: URL) -> URL {
@@ -228,21 +255,21 @@ public struct DiskImageBackup: SettingsBackup {
         }
         let volume = Self.volume(in: folder)
         func isOpen() -> Bool { disk(volume).map { $0 != disk(folder) } ?? false }
-        if isOpen() { try? hdiutil(["detach", volume.path(percentEncoded: false), "-force"]) }
+        if isOpen() { try? eject(volume.path(percentEncoded: false), force: true) }
         if !isOpen() { try? FileManager.default.removeItem(at: folder) }
     }
 
     private func isEncrypted(_ image: String) throws -> Bool {
         let output = Pipe()
-        try hdiutil(["isencrypted", image], output: output)
+        try run(["isencrypted", image], output: output)
         let words = try output.fileHandleForReading.readToEnd() ?? Data()
         return String(decoding: words, as: UTF8.self).contains("encrypted: YES")
     }
 
     /// The password goes through a pipe, because other programs can see arguments.
-    private func hdiutil(_ arguments: [String], password: Data? = nil, output: Pipe? = nil) throws {
+    private func run(_ arguments: [String], password: Data? = nil, output: Pipe? = nil, modern: Bool = false) throws {
         let process = Process(), input = Pipe(), end = DispatchSemaphore(value: 0)
-        process.executableURL = URL(filePath: "/usr/bin/hdiutil")
+        process.executableURL = URL(filePath: modern ? "/usr/sbin/diskutil" : "/usr/bin/hdiutil")
         process.arguments = arguments
         process.standardInput = input
         let sink: Any = if let output { output } else { FileHandle.nullDevice }

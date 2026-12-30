@@ -87,6 +87,18 @@ import Testing
         #expect(try files.contentsOfDirectory(atPath: folder.appending(path: "work").path()).isEmpty)
     }
 
+    @Test func restoresAnOlderBackup() throws {
+        var old = DiskImageBackup()
+        old.workFolder = folder.appending(path: "work")
+        old.usesDiskImages = false
+        old.usesEject = false
+        let items = [item("older")]
+        try old.save(items, kind: .beforeChange, password: "older password", to: place, replacing: false)
+        var current = DiskImageBackup()
+        current.workFolder = old.workFolder
+        #expect(try current.open(place, password: "older password").items == items)
+    }
+
     @Test func refusesABackupWithoutAPassword() throws {
         let image = place.path(percentEncoded: false)
         #expect(try hdiutil(["create", "-size", "10m", "-fs", "HFS+", "-volname", "Agent Prix backup", image]) == 0)
