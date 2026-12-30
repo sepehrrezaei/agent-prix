@@ -4,7 +4,7 @@ For a tool you control, publish a small JSON file for each job. This works with 
 
 ## Publish a job
 
-Run this example with Python 3 while Agent Prix is open. Watch the same car work, wait for you, resume and finish. The example uses a fresh ID and removes only its own files.
+Run this example with Python 3 while Agent Prix is open. Watch the same car work, wait for you, resume and finish. The example uses a fresh ID and leaves the final snapshot for the app to park.
 
 ```python
 import json
@@ -25,7 +25,7 @@ try:
         time.sleep(5)
 finally:
     scratch.unlink(missing_ok=True)
-    job.unlink(missing_ok=True)
+
 ```
 
 ### Job files v1
@@ -45,9 +45,10 @@ Use `~/Library/Application Support/agent-prix/jobs/<tool>.<job>.json`. Each part
 
 - Write a UTF-8 object of at most 4,096 bytes. Both fields are required. Unknown fields are ignored. Use non-sensitive IDs because they can appear on screen and in the local work log. Keep prompts, paths, credentials and answers out of the files.
 - Publish with an atomic rename in the same folder. Agent Prix checks about every two seconds and sees only the latest state. Leave a final state in place for several polls. The app never writes to the jobs folder.
-- Refresh the modification time every 20 seconds while active. Removing a file or letting it age past 60 seconds removes its car. Clean up after your tool, including after a restart.
+- Refresh the modification time every 20 seconds while active. Deleting a current file removes its car immediately. For working and waiting jobs, a file older than 60 seconds gets another 25 seconds from the first stale observation to refresh after sleep. If it stays stale, its car leaves.
+- A tool may publish `finished` or `interrupted` and exit. Leave that file in place so the app can see it. Once seen, the normal “Keep parked cars for” setting applies even after the snapshot ages out. Clean up your own old files on a later run.
 - Keep this directory private to your user. Use regular files owned by that account. Symlinks, pipes, future timestamps, invalid JSON and unsupported versions or states are ignored. An invalid replacement withdraws the previous job until a valid snapshot arrives.
-- The reader examines at most 256 directory entries and accepts at most 64 jobs per poll. Which entries are seen beyond these limits is unspecified.
+- The reader examines at most 4,096 directory entries, reads up to 256 fresh candidates and accepts at most 64 jobs per poll. Old files only count toward the directory limit. Check the macOS console for a job folder limit warning. Which entries are seen beyond these limits is unspecified.
 
 The [agent-activity protocol](https://github.com/shakkspear/agent-activity/blob/94dd5ee3b2512eb12013c64ba1050ebbe49333bf/PROTOCOL.md) inspired local publishing. Agent Prix uses its own per-job format with an explicit waiting state. It does not import an index or action streams.
 
@@ -76,6 +77,6 @@ struct Runner: PushConnector {
 ```
 
 1. Give the service a unique stable ID. Reserve the `job-` prefix for files. Keep the same session ID across events. Map questions to `.needsYou`, resumed work to `.working`, completion to `.finished`, cancellation to `.interrupted` and a closed session to `.left`.
-2. Register `Runner()` in [RaceConnectors.push](../Sources/RaceConnectors/RaceConnectors.swift). Configure the agent to invoke `agent-prix-helper --service runner` with its JSON on stdin. Registration alone does not install a hook. The helper must return quickly. Avoid file and network access, drop conversation text and return an empty array for unknown input. Override `answer(to:)` only for a neutral response required by the agent.
+2. Register `Runner()` in [RaceConnectors.push](../Sources/RaceConnectors/RaceConnectors.swift). Configure the agent to invoke `"$HOME/.agent-prix/bin/agent-prix-helper" --service runner` with its JSON on stdin. The app creates this link when you connect an agent. If the launcher does not expand shell variables, supply the absolute path to the helper. Registration alone does not install a hook. The helper must return quickly. Avoid file and network access, drop conversation text and return an empty array for unknown input. Override `answer(to:)` only for a neutral response required by the agent.
 3. For usage limits, implement `PollConnector` and add it to `RaceConnectors.poll`. Choose a reasonable interval, respect cancellation and report an unknown tank or no updates on failure. For a local source independent of shell discovery, see [JobFiles](../Sources/RaceConnectors/JobFiles.swift) and its registration in [RaceApp](../Sources/RaceApp/RaceApp.swift).
 4. Write tests under `Tests/RaceConnectorsTests` with synthetic input. Check malformed events, identity, state changes and that sensitive fields never reach serialized updates. Run `swift test --filter SampleConnectorTests`, `swift test --filter JobFilesTests` and then `./scripts/check.sh`. See [recorded events](recorded-events.md) before sharing any fixtures.

@@ -18,6 +18,9 @@ public actor JobFiles: PollConnector {
         self.folder = folder
     }
 
+    private var staleSince: [AgentID: Date] = [:]
+    private var reportedLimit = false
+
     private struct Job: Decodable {
         let version: Int
         let state: String
@@ -35,7 +38,9 @@ public actor JobFiles: PollConnector {
     }
 
     public func poll(now: Date) async -> [ConnectorUpdate] {
-        let current = snapshots(at: now)
+        var stale = Set<AgentID>()
+        var current = snapshots(at: now, stale: &stale)
+        staleSince = staleSince.filter { stale.contains($0.key) }
         var changes: [ConnectorUpdate] = []
         for (id, job) in current where previous[id] != job {
             let kind = job.kind
@@ -43,32 +48,60 @@ public actor JobFiles: PollConnector {
             if previous[id]?.kind == kind && (kind == .finished || kind == .interrupted) { continue }
             changes.append(.agent(AgentEvent(agent: id, kind: kind, time: now, sessionName: id.session)))
         }
-        for id in previous.keys where current[id] == nil {
+        for (id, job) in previous where current[id] == nil {
+            if stale.contains(id) {
+                // RaceStore owns parking and removal after a terminal event.
+                if job.kind == .finished || job.kind == .interrupted { continue }
+                // On wake the publisher may not yet have sent its first heartbeat.
+                let first = staleSince[id] ?? now
+                if now.timeIntervalSince(first) < 25 {
+                    staleSince[id] = first
+                    current[id] = job
+                    continue
+                }
+                staleSince[id] = nil
+            }
             changes.append(.agent(AgentEvent(agent: id, kind: .left, time: now)))
         }
         previous = current
         return changes
     }
 
-    private func snapshots(at now: Date) -> [AgentID: Snapshot] {
+    private func snapshots(at now: Date, stale: inout Set<AgentID>) -> [AgentID: Snapshot] {
         let fd = open(folder.path(percentEncoded: false), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { return [:] }
         guard let directory = fdopendir(fd) else { close(fd); return [:] }
         defer { closedir(directory) }
         var result: [AgentID: Snapshot] = [:]
-        // Bound directory work even when it contains only junk.
-        for _ in 0..<256 {
-            guard !Task.isCancelled, result.count < 64, let entry = readdir(directory) else { break }
+        var listed = 0, reads = 0
+        while !Task.isCancelled, let entry = readdir(directory) {
+            guard listed < 4096, reads < 256, result.count < 64 else {
+                if !reportedLimit {
+                    NSLog("Job folder limit reached (4096 entries, 256 reads or 64 jobs). Clean up old job files.")
+                    reportedLimit = true
+                }
+                return result
+            }
+            listed += 1
             let name = withUnsafeBytes(of: entry.pointee.d_name) {
                 String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self)
             }
             let parts = name.split(separator: ".", omittingEmptySubsequences: false)
             guard parts.count == 3, parts[2] == "json",
-                  Self.valid(parts[0]), Self.valid(parts[1]),
-                  let job = readJob(name, in: fd, at: now) else { continue }
+                  Self.valid(parts[0]), Self.valid(parts[1]) else { continue }
             let source = ServiceID(rawValue: "job-" + parts[0])
-            result[AgentID(service: source, session: String(parts[1]))] = job
+            let id = AgentID(service: source, session: String(parts[1]))
+            var info = stat()
+            guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
+                  info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid() else { continue }
+            if now.timeIntervalSince1970 - Double(info.st_mtimespec.tv_sec) > 60 {
+                if previous[id] != nil { stale.insert(id) }
+                continue
+            }
+            reads += 1
+            result[id] = readJob(name, in: fd, at: now)
         }
+        reportedLimit = false
         return result
     }
 

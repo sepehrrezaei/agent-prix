@@ -56,9 +56,57 @@ import Testing
         let heartbeat = now.addingTimeInterval(30)
         try files.setAttributes([.modificationDate: heartbeat], ofItemAtPath: file.path(percentEncoded: false))
         #expect(await reader.poll(now: heartbeat).count == 1)
-        let later = heartbeat.addingTimeInterval(61)
+        let wake = heartbeat.addingTimeInterval(61)
+        #expect(await reader.poll(now: wake).isEmpty)
+        let later = wake.addingTimeInterval(25)
         #expect(await reader.poll(now: later) == [.agent(AgentEvent(agent: id, kind: .left, time: later))])
         #expect(await reader.poll(now: later).isEmpty)
+    }
+
+    @Test(arguments: ["finished", "interrupted"])
+    func terminalJobsFollowTheParkingPreference(state: String) async throws {
+        let reader = JobFiles(folder: folder)
+        var race = RaceStore()
+        race.leaveAfter = 300
+        try write(state)
+        let now = Date()
+        for update in await reader.poll(now: now) { race.apply(update) }
+        for seconds in [61.0, 120, 420] {
+            let time = now.addingTimeInterval(seconds)
+            #expect(await reader.poll(now: time).isEmpty)
+            race.advance(to: time, isRunning: { _ in true })
+            if seconds < 300 {
+                #expect(race.snapshot.agents.first?.state == .parked)
+            } else {
+                #expect(race.snapshot.agents.isEmpty)
+            }
+        }
+    }
+
+    @Test func wakingUpAllowsAHeartbeatBeforeRemovingTheCar() async throws {
+        let reader = JobFiles(folder: folder)
+        try write("needsYou")
+        let now = Date()
+        #expect(await reader.poll(now: now).count == 1)
+        let wake = now.addingTimeInterval(3600)
+        #expect(await reader.poll(now: wake).isEmpty)
+        let refresh = wake.addingTimeInterval(20)
+        try files.setAttributes([.modificationDate: refresh], ofItemAtPath: file.path(percentEncoded: false))
+        #expect(await reader.poll(now: refresh).count == 1)
+        #expect(await reader.poll(now: refresh.addingTimeInterval(61)).isEmpty)
+        try files.removeItem(at: file)
+        #expect(await reader.poll(now: refresh.addingTimeInterval(62)).count == 1)
+    }
+
+    @Test func oldFilesDoNotHideNewJobs() async throws {
+        let now = Date()
+        for index in 0..<300 {
+            let old = folder.appending(path: "old.job\(index).json")
+            try Data("{}".utf8).write(to: old)
+            try files.setAttributes([.modificationDate: now.addingTimeInterval(-120)], ofItemAtPath: old.path())
+        }
+        try write("working")
+        #expect(await JobFiles(folder: folder).poll(now: Date()).count == 1)
     }
 
     @Test func separatesToolsAndLimitsTheNumberOfCars() async throws {
