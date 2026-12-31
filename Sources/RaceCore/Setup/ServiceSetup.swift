@@ -18,6 +18,8 @@ public protocol ServiceSetup: Sendable {
     func places() async -> Set<SetupPlace>
     /// What `connect` would do now. Changes nothing.
     func changes() throws -> [FileChange]
+    /// Paths checked for a backup, including files that may not exist yet. No disk reads.
+    var filesToBackUp: [URL] { get }
     /// The files as they are now, for a backup. Without data if there is no file yet.
     func backupItems() throws -> [BackupItem]
     func connect() throws

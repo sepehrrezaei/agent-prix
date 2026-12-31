@@ -20,6 +20,7 @@ final class FakeSetup: ServiceSetup {
     private let isWrongByHand: Bool
     private let copies: OSAllocatedUnfairLock<Bool>
     let files: [URL]
+    var filesToBackUp: [URL] { files }
     let usesStatusLine: Bool
 
     init(
@@ -609,10 +610,23 @@ extension SetupModel {
         #expect(!model.isDone)
     }
 
-    @Test func aServiceThatWasNeverUsedIsNotCalledMissing() async {
-        let model = SetupModel(setups: [FakeSetup(.antigravity, .notFound, places: [.desktopApp])])
+    @Test func backupListsOnlyChosenServices() async {
+        let model = SetupModel(setups: [
+            FakeSetup(.codex, .notConnected, files: ["/tmp/hooks.json", "/tmp/config.toml"]),
+            FakeSetup(.claudeCode, .notConnected),
+        ])
         await model.look()
-        #expect(words(model, .antigravity)?.hasPrefix("Found, but never used") == true)
+        model.choose(.claudeCode, false)
+        #expect(model.backupFiles.contains("hooks.json") && model.backupFiles.contains("config.toml"))
+        #expect(!model.backupFiles.contains("settings.json"))
+    }
+
+    @Test(arguments: [Set<SetupPlace>([.desktopApp]), [.terminal], [.terminal, .desktopApp]])
+    func installedWithoutSettings(places: Set<SetupPlace>) async {
+        let model = SetupModel(setups: [FakeSetup(.antigravity, .notFound, places: places)])
+        await model.look()
+        #expect(words(model, .antigravity)?.hasPrefix("Installed, but no settings found") == true)
+        #expect(model.rows[0].connectionWords == words(model, .antigravity))
         #expect(model.chosen.isEmpty)
         #expect(!model.isDone)
     }

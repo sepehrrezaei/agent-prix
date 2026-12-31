@@ -43,6 +43,10 @@ final class SetupModel {
         /// Nothing is left to do.
         var isReady: Bool { isGood && status == .connected && remark == nil }
 
+        private var missingSettings: String {
+            places.isEmpty ? "Not found on this Mac" : "Installed, but no settings found. Start it once, then check again."
+        }
+
         /// The line below the name in Settings.
         var connectionWords: String {
             if let problem { return problem }
@@ -52,7 +56,7 @@ final class SetupModel {
             case .connected: return remark?.text ?? "Connected"
             case .needsApproval: return "Approve the connection once in \(setup.service.displayName)"
             case .notConnected: return "Not connected"
-            case .notFound: return "Not found on this Mac"
+            case .notFound: return missingSettings
             }
         }
 
@@ -74,9 +78,7 @@ final class SetupModel {
             case .connected: return remark?.text ?? "Connected"
             case .needsApproval:
                 return "Almost there: start \(setup.service.displayName) and approve the new hooks when it asks"
-            case .notFound:
-                return places.isEmpty
-                    ? "Not found on this Mac" : "Found, but never used. Start it once, and then come back"
+            case .notFound: return missingSettings
             case .notConnected:
                 let found = switch (places.contains(.terminal), places.contains(.desktopApp)) {
                 case (true, true): "Found in the terminal and the desktop app"
@@ -316,6 +318,13 @@ final class SetupModel {
     }
 
     // MARK: Backup
+
+    var backupFiles: String {
+        chosen.map { row in
+            let paths = row.setup.filesToBackUp.map(\.pathForPeople).formatted()
+            return "\(row.id.displayName) — \(paths)"
+        }.joined(separator: "\n")
+    }
 
     /// Asks for a backup first, if there is anything to back up.
     func prepare() async {

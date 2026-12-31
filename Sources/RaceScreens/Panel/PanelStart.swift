@@ -173,8 +173,8 @@ struct PanelContent: Equatable {
     private mutating func offerStart(isFound: Bool) {
         offersStart = true
         if !isFound {
-            title = "No agent found on this Mac"
-            text = "Install \(Self.anyService) and start it once. Then connect it here."
+            title = "No agent settings found"
+            text = "Start \(Self.anyService) once to create settings, then connect it here."
         } else {
             title = "No agent is connected yet"
             text = "Connect one, and its car drives in when it works."

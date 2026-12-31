@@ -35,7 +35,7 @@ import Testing
 
         let missing = makeStart(.notFound, .notFound, .notFound)
         await missing.look()
-        #expect(content(missing).title == "No agent found on this Mac")
+        #expect(content(missing).title == "No agent settings found")
         #expect(content(missing).text.contains("Claude Code, Codex or Antigravity"))
         #expect(content(missing).offersStart)
 
