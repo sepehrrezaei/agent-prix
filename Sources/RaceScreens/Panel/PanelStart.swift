@@ -96,6 +96,7 @@ enum ConnectedState { case ready, stepLeft, racing }
 
 /// What the panel shows, and what it says in place of cars and limits.
 struct PanelContent: Equatable {
+    var detected: [ServiceID] = []
     var title = "The track is quiet"
     var text = "Start an agent and its car drives in."
     /// With buttons to connect agents and to watch the demo.
@@ -111,7 +112,7 @@ struct PanelContent: Equatable {
 
     /// Without `start`, as in a demo, all counts as connected.
     @MainActor
-    init(_ race: RaceSnapshot, start: PanelStart?, hidden: Set<ServiceID>) {
+    init(_ race: RaceSnapshot, start: PanelStart?, hidden: Set<ServiceID>, awaitingEvents: Set<ServiceID> = []) {
         tanks = race.tanks
         if race.agents.isEmpty, let start {
             if let failure = start.failure {
@@ -124,6 +125,9 @@ struct PanelContent: Equatable {
             }
         }
         if let found = start?.connections { add(found, racing: Set(race.agents.map(\.service)), hidden: hidden) }
+        if start?.failure == nil {
+            detected = ServiceID.agentServices.filter { awaitingEvents.contains($0) && states[$0] == .ready }
+        }
         guard tanks.isEmpty else { return }
         let services = Set(ServiceID.agentServices)
         if hidden.isSuperset(of: services) {

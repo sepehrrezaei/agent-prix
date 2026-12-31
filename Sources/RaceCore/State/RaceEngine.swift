@@ -9,6 +9,10 @@ import os
 public final class RaceEngine {
     public private(set) var snapshot = RaceSnapshot()
 
+    /// A process tells us nothing about sessions, time worked or alerts.
+    @ObservationIgnored private var startupProcesses: [RunningProcess: ServiceID]
+    public private(set) var awaitingEvents: Set<ServiceID>
+
     @ObservationIgnored private var store: RaceStore
     @ObservationIgnored private var settings = Settings()
     /// Called once for each alert that the settings ask for.
@@ -42,8 +46,11 @@ public final class RaceEngine {
     /// Without the files nothing is saved. The demo has none.
     public init(
         store: RaceStore = RaceStore(), socketPath: String = SocketLocation.standard,
-        workLogFile: SavedFile<WorkLog>? = nil, alertLogFile: SavedFile<AlertLog>? = nil, now: Date = Date()
+        workLogFile: SavedFile<WorkLog>? = nil, alertLogFile: SavedFile<AlertLog>? = nil, now: Date = Date(),
+        startupProcesses: [RunningProcess: ServiceID] = [:]
     ) {
+        self.startupProcesses = startupProcesses
+        awaitingEvents = Set(startupProcesses.values)
         self.store = store
         self.workLogFile = workLogFile
         self.alertLogFile = alertLogFile
@@ -154,10 +161,21 @@ public final class RaceEngine {
     /// The demo sends its sample updates here too.
     public func apply(_ update: ConnectorUpdate, at now: Date = Date()) {
         store.apply(update)
+        // Helper and exit events can leave the service without a session car.
+        if case .agent(let event) = update, awaitingEvents.contains(event.agent.service),
+           store.snapshot.agents.contains(where: { $0.service == event.agent.service }) {
+            startupProcesses = startupProcesses.filter { $0.value != event.agent.service }
+            awaitingEvents.remove(event.agent.service)
+        }
         publish(at: now)
     }
 
     public func advance(to now: Date) {
+        if !startupProcesses.isEmpty {
+            startupProcesses = startupProcesses.filter { $0.key.isRunning }
+            let remaining = Set(startupProcesses.values)
+            if remaining != awaitingEvents { awaitingEvents = remaining }
+        }
         store.advance(to: now, isRunning: \.isRunning)
         publish(at: now)
         if now >= savedAt + Self.saveInterval { saveWorkLog(at: now) }

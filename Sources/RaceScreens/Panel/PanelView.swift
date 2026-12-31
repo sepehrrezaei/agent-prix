@@ -72,7 +72,9 @@ public struct PanelView: View {
     }
 
     private var content: PanelContent {
-        PanelContent(engine.snapshot, start: start, hidden: settings.settings.hiddenServices)
+        PanelContent(
+            engine.snapshot, start: start, hidden: settings.settings.hiddenServices,
+            awaitingEvents: engine.awaitingEvents)
     }
 
     private var items: [PanelItem] {

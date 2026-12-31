@@ -3,6 +3,31 @@ import RaceCore
 import Testing
 
 @Suite struct RunningProcessTests {
+    @Test(arguments: ["claude", "codex", "agy", "codex-helper", "claude/versions/2.1.352", "other/versions/2.1.352"])
+    func findsOnlyAgentProgramNames(name: String) throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let program = directory.appending(path: name)
+        try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: URL(filePath: "/bin/cat"), to: program)
+        let child = Process()
+        if name.contains("/") {
+            let link = directory.appending(path: "bin/claude")
+            try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: program)
+            child.executableURL = link
+        } else {
+            child.executableURL = program
+        }
+        child.standardInput = Pipe()
+        try child.run()
+        defer { child.terminate(); child.waitUntilExit() }
+        let process = try #require(RunningProcess(id: child.processIdentifier))
+        let expected: [String: ServiceID] = ["claude/versions/2.1.352": .claudeCode, "claude": .claudeCode, "codex": .codex, "agy": .antigravity]
+        #expect(RunningProcess.agentsAtLaunch()[process] == expected[name])
+    }
+
     @Test func knowsWhenAProcessEnds() throws {
         let child = Process()
         child.executableURL = URL(filePath: "/bin/cat")
