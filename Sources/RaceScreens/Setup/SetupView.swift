@@ -172,7 +172,7 @@ private struct ConnectPage: View {
             if model.rows.contains(where: \.canConnectByHand) {
                 Button("Add the lines myself") { model.startByHand() }.buttonStyle(SetupButtonStyle())
             }
-            Button("Back") { model.page = .welcome }.buttonStyle(SetupButtonStyle())
+            Button("Back") { model.backFromConnect() }.buttonStyle(SetupButtonStyle())
         }
         .sheet(item: $shownChanges) { row in
             ChangesView(setup: row.setup) { shownChanges = nil }
