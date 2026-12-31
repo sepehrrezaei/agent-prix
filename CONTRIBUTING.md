@@ -50,3 +50,16 @@ For a larger change, open an issue first, so that nobody works for nothing.
 What you contribute is under the [MIT licence](LICENSE) of this project.
 
 Please be friendly and stay on the subject. The maintainer can remove comments and block people who are not.
+
+## Before pushing
+
+Use your GitHub no-reply address for commits. Check the author and committer with `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT`. Check co-author lines too.
+
+Run [Gitleaks](https://github.com/gitleaks/gitleaks) locally before committing and before pushing.
+
+```bash
+gitleaks git --pre-commit --staged --redact
+gitleaks git --redact --log-opts="--all --full-history -m"
+```
+
+The Privacy workflow scans after a push. If you push a real credential, revoke it immediately and report it privately. Use the demo for screenshots and hide notification previews.

@@ -110,9 +110,9 @@ The app keeps its own files in two folders:
 
 ## Privacy
 
-- Everything stays on this Mac. The app has no account and sends no statistics.
+- Agent Prix has no account and sends no statistics. It stores settings and daily activity totals on this Mac.
 - It never looks for passwords or logins, and does not open the places where the agents keep them. To connect an agent, it reads that agent's settings file as a whole, with everything in it. It keeps no copy, and your own backup has a password.
-- The agents hand some conversation text to the helper with their news. The helper drops it at once: it is not saved, not shown and not passed on to the app. Only the title of a session reaches the app when the agent sends one, and shows on its car. It can say what the session is about.
+- The agents hand some conversation text to the helper with their news. The helper drops it at once: it is not saved, not shown and not passed on to the app. The app can display the session title and project folder. Notifications can show the folder name. Hide notification previews when sharing your screen and use the demo for screenshots.
 - For the limits of an agent that you connected, it asks the `codex` and `agy` commands on your Mac. They ask their own service, with your login. The status command for developers asks both when the app is closed, also if they are not connected.
 - It contacts a local model server only after you add it, and only at an address on this Mac.
 

@@ -9,3 +9,13 @@ graphify-out/
 
 # Raw recordings can hold private text.
 recordings-local/
+
+# Local notes and credentials
+*-handoff.md
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.key
+*.pem
