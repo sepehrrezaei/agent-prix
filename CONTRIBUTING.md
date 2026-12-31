@@ -16,6 +16,8 @@ Report a security problem privately, see [SECURITY.md](SECURITY.md).
 
 ## Change something
 
+[Publish local jobs or write a Swift connector](docs/connectors.md) to add a service to the race.
+
 For a larger change, open an issue first, so that nobody works for nothing.
 
 1. Fork the repository and make a branch.

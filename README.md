@@ -162,6 +162,8 @@ The app's name is set only in `Sources/RaceCore/AppIdentity.swift`.
 
 ## Contributing
 
+[Publish local jobs or write a Swift connector](docs/connectors.md) to add a service to the race.
+
 Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how, and what never to put into a public issue. Report a security problem privately, as [SECURITY.md](SECURITY.md) explains.
 
 ## Credits and licence

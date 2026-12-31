@@ -169,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.use(connected: [])
         panelStart?.onLook = { [engine] in engine.use(connected: $0) }
         do {
-            try engine.start(connectors: [localModels])
+            try engine.start(connectors: [localModels, JobFiles()])
         } catch {
             // Most likely another copy already runs. The panel then says so.
             panelStart?.cannotListen(error)
