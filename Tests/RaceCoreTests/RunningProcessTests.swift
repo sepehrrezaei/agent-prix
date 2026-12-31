@@ -3,6 +3,23 @@ import RaceCore
 import Testing
 
 @Suite struct RunningProcessTests {
+    @Test(arguments: ["claude", "codex", "agy", "codex-helper"])
+    func findsOnlyAgentProgramNames(name: String) throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let program = directory.appending(path: name)
+        try FileManager.default.copyItem(at: URL(filePath: "/bin/cat"), to: program)
+        let child = Process()
+        child.executableURL = program
+        child.standardInput = Pipe()
+        try child.run()
+        defer { child.terminate(); child.waitUntilExit() }
+        let process = try #require(RunningProcess(id: child.processIdentifier))
+        let expected: [String: ServiceID] = ["claude": .claudeCode, "codex": .codex, "agy": .antigravity]
+        #expect(RunningProcess.agentsAtLaunch()[process] == expected[name])
+    }
+
     @Test func knowsWhenAProcessEnds() throws {
         let child = Process()
         child.executableURL = URL(filePath: "/bin/cat")

@@ -24,6 +24,8 @@ You can switch from the calm look to a painted race track in Settings:
 
 <img src="docs/pictures/colourful.png" width="400" alt="The same demo race in the colourful look, with a sky, hills and a painted track.">
 
+If you open Agent Prix mid-session, it checks once for your running command-line programs named `claude`, `codex` or `agy`. It reads no command arguments or environment variables for this check. Each visible, fully connected service it finds gets one stationary car marked “Activity unknown”. A background process can appear here too. The car disappears when those processes exit or the first session event arrives. Only session events tell us what an agent is doing. Programs running under another name can be missed.
+
 ## Try it without any agent
 
 You need a Mac with macOS 14 or newer, and Xcode 26 or newer. In Terminal, run:

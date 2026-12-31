@@ -23,6 +23,18 @@ import Testing
         PanelContent(RaceSnapshot(agents: agents, tanks: tanks), start: start, hidden: hidden)
     }
 
+    @Test func detectsOnlyVisibleAgentsReadyForEvents() async {
+        let start = makeStart(.connected, .connected, .needsApproval)
+        await start.look()
+        let found = Set(ServiceID.agentServices)
+        let panel = PanelContent(RaceSnapshot(), start: start, hidden: [.claudeCode], awaitingEvents: found)
+        #expect(panel.detected == [.codex])
+        #expect(PanelContent(RaceSnapshot(), start: nil, hidden: [], awaitingEvents: found).detected.isEmpty)
+        let disconnected = makeStart(.notConnected)
+        await disconnected.look()
+        #expect(PanelContent(RaceSnapshot(), start: disconnected, hidden: [], awaitingEvents: found).detected.isEmpty)
+    }
+
     @Test func saysWhenNothingIsConnected() async {
         let installed = makeStart(.notFound, .notConnected, .notFound)
         await installed.look()
@@ -162,6 +174,13 @@ import Testing
             let view = PanelView(engine: engine, settings: settings, start: start)
             try savePicture(of: view.environment(\.colorScheme, scheme), named: "first-panel-\(state)-\(name)")
         }
+        let detected = makeStart(.connected, .connected, .connected)
+        await detected.look()
+        let processes = Dictionary(uniqueKeysWithValues: ServiceID.agentServices.enumerated().map {
+            (RunningProcess(id: Int32($0.offset + 10), startedAt: .distantPast), $0.element)
+        })
+        let launch = PanelView(engine: RaceEngine(startupProcesses: processes), settings: settings, start: detected)
+        try savePicture(of: launch.environment(\.colorScheme, scheme), named: "first-panel-detected-\(name)")
         let demo = PanelView(engine: DemoRace(.race).engine, settings: settings, isDemo: true)
         try savePicture(of: demo.environment(\.colorScheme, scheme), named: "first-panel-demo-\(name)")
     }

@@ -80,7 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings = SettingsStore()
         }
         engine = demo?.engine ?? RaceEngine(
-            workLogFile: SavedFiles.workLog, alertLogFile: SavedFiles.alertLog)
+            workLogFile: SavedFiles.workLog, alertLogFile: SavedFiles.alertLog,
+            startupProcesses: RunningProcess.agentsAtLaunch())
         panelStart = demo == nil ? PanelStart(setups: Self.setups) : nil
         super.init()
     }

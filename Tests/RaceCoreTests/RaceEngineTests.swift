@@ -4,6 +4,24 @@ import Testing
 
 @MainActor
 @Suite(.timeLimit(.minutes(1))) struct RaceEngineTests {
+    @Test func startupProcessesNeverInventSessions() throws {
+        let live = try #require(RunningProcess(id: getpid()))
+        let reused = RunningProcess(id: live.id, startedAt: live.startedAt - 60)
+        let gone = RunningProcess(id: live.id, startedAt: live.startedAt - 120)
+        let engine = RaceEngine(startupProcesses: [live: .codex, reused: .codex, gone: .claudeCode])
+        #expect(engine.awaitingEvents == [.codex, .claudeCode])
+        engine.advance(to: Date())
+        #expect(engine.awaitingEvents == [.codex])
+        #expect(engine.snapshot == RaceSnapshot())
+        let id = AgentID(service: .codex, session: "one")
+        engine.apply(.agent(AgentEvent(agent: id, kind: .working, time: Date())))
+        #expect(engine.awaitingEvents.isEmpty)
+        #expect(engine.snapshot.agents.count == 1)
+        engine.apply(.agent(AgentEvent(agent: id, kind: .left, time: Date())))
+        engine.advance(to: Date())
+        #expect(engine.awaitingEvents.isEmpty && engine.snapshot.agents.isEmpty)
+    }
+
     private struct Asked: PollConnector {
         let service = ServiceID.codex
         let pollInterval = Duration.seconds(60)

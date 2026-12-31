@@ -19,10 +19,26 @@ struct TrackView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if agents.isEmpty {
+            if agents.isEmpty && content.detected.isEmpty {
                 empty
             } else {
-                lanes
+                if !agents.isEmpty { lanes }
+                ForEach(content.detected, id: \.self) { service in
+                    HStack(spacing: 12) {
+                        CarView(service: service, size: CGSize(width: 58, height: 25))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(service.displayName).font(look.type.strong).foregroundStyle(look.palette.trackText)
+                            Text("Process detected. Activity unknown.")
+                                .font(look.type.small).foregroundStyle(look.palette.trackSecondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, look.sizes.cardPadding)
+                    .frame(minHeight: look.sizes.laneHeight)
+                    .accessibilityElement(children: .combine)
+                }
             }
             if agents.count > Self.lanesAtFirst { moreButton }
         }
