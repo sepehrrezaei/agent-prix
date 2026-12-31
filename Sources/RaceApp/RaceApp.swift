@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings: settings, setups: Self.setups, backup: RaceConnectors.backup,
         connect: { [weak self] services in
             self?.setupWindow.showConnect(only: services) { [weak self] in
-                self?.settingsWindow.show()
+                self?.settingsWindow.returnFromConnect()
             }
         },
         onLook: { [weak self] in self?.lookForConnections() },
