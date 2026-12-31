@@ -23,6 +23,7 @@ struct TrackView: View {
                 empty
             } else {
                 if !agents.isEmpty { lanes }
+                if agents.count > Self.lanesAtFirst { moreButton }
                 ForEach(content.detected, id: \.self) { service in
                     HStack(spacing: 12) {
                         CarView(service: service, size: CGSize(width: 58, height: 25))
@@ -37,10 +38,12 @@ struct TrackView: View {
                     }
                     .padding(.horizontal, look.sizes.cardPadding)
                     .frame(minHeight: look.sizes.laneHeight)
+                    .overlay(alignment: .top) {
+                        if look.scenery == nil, !agents.isEmpty || service != content.detected.first { separator }
+                    }
                     .accessibilityElement(children: .combine)
                 }
             }
-            if agents.count > Self.lanesAtFirst { moreButton }
         }
         .frame(maxWidth: .infinity)
         .background(look.palette.track, in: .rect(cornerRadius: look.sizes.cardCornerRadius))

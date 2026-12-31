@@ -52,9 +52,22 @@ public struct RunningProcess: Hashable, Sendable, Codable {
         var found: [RunningProcess: ServiceID] = [:]
         for entry in entries.prefix(size / stride) where Int32(entry.kp_proc.p_stat) != SZOMB {
             let item = details(entry)
-            if let service = services[item.name] { found[item.process] = service }
+            if let service = services[item.name] {
+                found[item.process] = service
+            } else if item.name.first?.isNumber == true, item.process.isNativeClaude {
+                found[item.process] = .claudeCode
+            }
         }
         return found
+    }
+
+    // The native claude symlink resolves to a version-numbered executable.
+    private var isNativeClaude: Bool {
+        var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let count = proc_pidpath(id, &path, UInt32(path.count))
+        guard count > 0 else { return false }
+        let parts = String(decoding: path.prefix(Int(count)), as: UTF8.self).split(separator: "/")
+        return parts.dropLast().suffix(2) == ["claude", "versions"]
     }
 
     private static let shells: Set = ["sh", "bash", "zsh", "dash", "fish", "ksh", "csh", "tcsh"]

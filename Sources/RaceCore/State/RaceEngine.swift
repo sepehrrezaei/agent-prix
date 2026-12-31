@@ -160,13 +160,13 @@ public final class RaceEngine {
 
     /// The demo sends its sample updates here too.
     public func apply(_ update: ConnectorUpdate, at now: Date = Date()) {
-        // One program can host many sessions. Retire the whole service hint
-        // even for a first event without a PID, or one that ends a session.
-        if case .agent(let event) = update, awaitingEvents.contains(event.agent.service) {
+        store.apply(update)
+        // Helper and exit events can leave the service without a session car.
+        if case .agent(let event) = update, awaitingEvents.contains(event.agent.service),
+           store.snapshot.agents.contains(where: { $0.service == event.agent.service }) {
             startupProcesses = startupProcesses.filter { $0.value != event.agent.service }
             awaitingEvents.remove(event.agent.service)
         }
-        store.apply(update)
         publish(at: now)
     }
 
