@@ -62,4 +62,10 @@ gitleaks git --pre-commit --staged --redact
 gitleaks git --redact --log-opts="--all --full-history -m"
 ```
 
-The Privacy workflow scans after a push. If you push a real credential, revoke it immediately and report it privately. Use the demo for screenshots and hide notification previews.
+If you push a real credential, revoke it immediately and report it privately. Use the demo for screenshots and hide notification previews.
+
+## Before merging
+
+Keep work in draft until it is ready to check. **Checks** and **Privacy** run when you open a ready PR or mark a draft ready for review. Later pushes do not trigger either job.
+
+If you push fixes, convert the PR to draft and mark it ready again to check the latest changes. Confirm both jobs passed for the latest commit before merging. Maintainers can also run each workflow from Actions by selecting the branch under **Run workflow**. End-to-end tests are manual.

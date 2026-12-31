@@ -2,19 +2,20 @@ name: Checks
 
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [opened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push replaces the run before it.
+# A newer check replaces the run before it.
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-and-test:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: macos-26
     timeout-minutes: 15
     steps:

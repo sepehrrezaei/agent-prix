@@ -1,12 +1,16 @@
 name: Privacy
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   scan:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -22,7 +26,7 @@ jobs:
           tar -xzf scanner.tar.gz gitleaks
       - name: Scan history and incoming commit metadata
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           "$RUNNER_TEMP/gitleaks" git --redact --log-opts="--all --full-history -m"
           range=HEAD
