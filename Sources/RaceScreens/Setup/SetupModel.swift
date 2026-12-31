@@ -44,7 +44,9 @@ final class SetupModel {
         var isReady: Bool { isGood && status == .connected && remark == nil }
 
         private var missingSettings: String {
-            places.isEmpty ? "Not found on this Mac" : "Installed, but no settings found. Start it once, then check again."
+            if places.isEmpty { return "Not found on this Mac" }
+            if places == [.desktopApp] { return "Desktop app found. No agent settings yet." }
+            return "No settings yet. Start the agent once."
         }
 
         /// The line below the name in Settings.
@@ -322,7 +324,9 @@ final class SetupModel {
     var backupFiles: String {
         chosen.map { row in
             let paths = row.setup.filesToBackUp.map(\.pathForPeople).formatted()
-            return "\(row.id.displayName) — \(paths)"
+            let files = "\(row.id.displayName) — \(paths)"
+            guard row.id == .codex else { return files }
+            return files + "\nCodex saves hook approvals in config.toml. Removing the connection removes our approvals."
         }.joined(separator: "\n")
     }
 

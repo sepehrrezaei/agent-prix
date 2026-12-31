@@ -619,13 +619,19 @@ extension SetupModel {
         model.choose(.claudeCode, false)
         #expect(model.backupFiles.contains("hooks.json") && model.backupFiles.contains("config.toml"))
         #expect(!model.backupFiles.contains("settings.json"))
+        #expect(model.backupFiles.contains("hook approvals"))
+        model.choose(.codex, false)
+        model.choose(.claudeCode, true)
+        #expect(!model.backupFiles.contains("config.toml"))
     }
 
     @Test(arguments: [Set<SetupPlace>([.desktopApp]), [.terminal], [.terminal, .desktopApp]])
     func installedWithoutSettings(places: Set<SetupPlace>) async {
         let model = SetupModel(setups: [FakeSetup(.antigravity, .notFound, places: places)])
         await model.look()
-        #expect(words(model, .antigravity)?.hasPrefix("Installed, but no settings found") == true)
+        let expected = places == [.desktopApp]
+            ? "Desktop app found. No agent settings yet." : "No settings yet. Start the agent once."
+        #expect(words(model, .antigravity) == expected)
         #expect(model.rows[0].connectionWords == words(model, .antigravity))
         #expect(model.chosen.isEmpty)
         #expect(!model.isDone)

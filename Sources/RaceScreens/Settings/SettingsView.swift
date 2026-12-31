@@ -30,7 +30,12 @@ struct SettingsView: View {
                 Text(page.rawValue).font(look.type.heading).accessibilityAddTraits(.isHeader)
                 switch page {
                 case .general: GeneralPage(settings: settings, login: login)
-                case .teams: TeamsPage(settings: settings, setup: setup, connect: connect)
+                case .teams:
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            TeamsPage(settings: settings, setup: setup, connect: connect)
+                        }
+                    }
                 case .fuel: FuelPage(settings: settings, notificationsAreOff: showsNotificationsAreOff)
                 case .local: LocalModelsPage(settings: settings, info: localServers)
                 }

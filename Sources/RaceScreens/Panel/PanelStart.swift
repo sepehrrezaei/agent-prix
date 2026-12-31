@@ -174,7 +174,7 @@ struct PanelContent: Equatable {
         offersStart = true
         if !isFound {
             title = "No agent settings found"
-            text = "Start \(Self.anyService) once to create settings, then connect it here."
+            text = "Install \(Self.anyService) if needed. Start it once, then connect it here."
         } else {
             title = "No agent is connected yet"
             text = "Connect one, and its car drives in when it works."
