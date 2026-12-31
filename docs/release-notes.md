@@ -16,6 +16,6 @@ You need macOS 14 or newer.
 
 The [full guide](https://github.com/sepehrrezaei/agent-prix/blob/v{version}/docs/installing.md) also covers updating and connecting your agents.
 
-**Not tried yet:** Macs with an Intel processor, and macOS 14 to 26.
+**Not tried yet:** Macs with an Intel processor, and macOS 14 to 26. Opening a new RAW/APFS backup from macOS 27 on macOS 14 to 26 also needs testing.
 
 SHA-256 of the file: `{sum}`

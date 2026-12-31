@@ -28,8 +28,12 @@ import Testing
 
     /// Runs the command as a person could, without our code. Returns its exit code.
     private func hdiutil(_ arguments: [String], typing password: String = "") throws -> Int32 {
+        try run("/usr/bin/hdiutil", arguments, typing: password)
+    }
+
+    private func run(_ tool: String, _ arguments: [String], typing password: String) throws -> Int32 {
         let process = Process(), input = Pipe()
-        process.executableURL = URL(filePath: "/usr/bin/hdiutil")
+        process.executableURL = URL(filePath: tool)
         process.arguments = arguments
         process.standardInput = input
         process.standardOutput = FileHandle.nullDevice
@@ -87,6 +91,18 @@ import Testing
         #expect(try files.contentsOfDirectory(atPath: folder.appending(path: "work").path()).isEmpty)
     }
 
+    @Test func restoresAnOlderBackup() throws {
+        var old = DiskImageBackup()
+        old.workFolder = folder.appending(path: "work")
+        old.usesDiskImages = false
+        old.usesEject = false
+        let items = [item("older")]
+        try old.save(items, kind: .beforeChange, password: "older password", to: place, replacing: false)
+        var current = DiskImageBackup()
+        current.workFolder = old.workFolder
+        #expect(try current.open(place, password: "older password").items == items)
+    }
+
     @Test func refusesABackupWithoutAPassword() throws {
         let image = place.path(percentEncoded: false)
         #expect(try hdiutil(["create", "-size", "10m", "-fs", "HFS+", "-volname", "Agent Prix backup", image]) == 0)
@@ -139,7 +155,20 @@ import Testing
         #expect(!files.fileExists(atPath: locked.appending(path: "mine.dmg").path()))
     }
 
-    @Test func replacesAnOldBackupOnlyWhenTheUserAgreed() throws {
+    @Test func modernImagesWithLegacyDetach() throws {
+        var backup = DiskImageBackup()
+        guard backup.usesDiskImages else { return }
+        backup.usesEject = false
+        backup.workFolder = folder.appending(path: "work")
+        let items = [item("mixed")]
+        try backup.save(items, kind: .beforeChange, password: "password", to: place, replacing: false)
+        #expect(try backup.open(place, password: "password").items == items)
+        #expect(try files.contentsOfDirectory(atPath: backup.workFolder.path()).isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func replacesAnOldBackupOnlyWhenTheUserAgreed(modern: Bool) throws {
+        if modern && !DiskImageBackup().usesDiskImages { return }
         try save([item("old")], password: "password")
         let old = try Data(contentsOf: place)
         #expect(throws: DiskImageBackup.Problem.placeIsTaken) {
@@ -147,13 +176,16 @@ import Testing
         }
         #expect(try Data(contentsOf: place) == old)
 
-        // It is still open in Finder.
+        // Simulate an image already mounted outside the app.
         let volume = folder.appending(path: "volume", directoryHint: .isDirectory).path(percentEncoded: false)
         try files.createDirectory(atPath: volume, withIntermediateDirectories: true)
         let image = place.path(percentEncoded: false)
-        #expect(try hdiutil(
-            ["attach", image, "-stdinpass", "-nobrowse", "-noautoopen", "-mountpoint", volume],
-            typing: "password") == 0)
+        let status = try modern
+            ? run("/usr/sbin/diskutil", ["image", "attach", "--stdinpassphrase", "--nobrowse",
+                                         "--mountPoint", volume, image], typing: "password")
+            : hdiutil(["attach", image, "-stdinpass", "-nobrowse", "-noautoopen", "-mountpoint", volume],
+                      typing: "password")
+        try #require(status == 0)
         #expect(throws: DiskImageBackup.Problem.oldOneIsOpen) {
             try self.save([self.item("new")], password: "password", replacing: true)
         }
