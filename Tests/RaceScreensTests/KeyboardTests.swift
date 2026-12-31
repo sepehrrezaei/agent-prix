@@ -405,12 +405,18 @@ extension PanelsOneAtATime {
         #expect(panelColors() == grey && settings.settings.teamColors.isEmpty)
     }
 
-    @Test func connectBesideAnAgentIsAboutThatAgent() async throws {
+    @Test(arguments: [false, true])
+    func connectBesideAnAgentIsAboutThatAgent(crowded: Bool) async throws {
         let app: NSObject = NSApp
         let attribute = "AXEnhancedUserInterface", set = NSSelectorFromString("accessibilitySetValue:forAttribute:")
         app.perform(set, with: true, with: attribute)
         defer { app.perform(set, with: false, with: attribute) }
-        let setups = [ServiceID.claudeCode, .codex, .antigravity].map { FakeSetup($0, .notConnected) }
+        if crowded { settings.settings.look = .colourful }
+        let setups = crowded ? [
+            FakeSetup(.claudeCode, .notFound, places: [.desktopApp]),
+            FakeSetup(.codex, .notConnected, hasOldCopies: true),
+            FakeSetup(.antigravity, .notFound, places: [.terminal]),
+        ] : [ServiceID.claudeCode, .codex, .antigravity].map { FakeSetup($0, .notConnected) }
         let setup = SetupModel(setups: setups)
         await setup.look()
         var asked: [[ServiceID]] = []
@@ -424,6 +430,9 @@ extension PanelsOneAtATime {
         defer { panel.close() }
         try await settle()
         let content = try #require(panel.contentView)
+        if crowded {
+            #expect(elements(content).contains { spokenText($0).contains("Protect…") })
+        }
         let button = try #require(elements(content).first { spokenText($0).hasPrefix("AXButton|Connect Codex|") })
         _ = button.perform(NSSelectorFromString("accessibilityPerformPress"))
         try await settle()

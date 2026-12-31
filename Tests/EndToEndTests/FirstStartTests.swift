@@ -49,7 +49,7 @@ extension EndToEnd {
         @Test func aMacWithoutAgentsSaysWhatToInstall() async throws {
             try await withApp(try FakeHome([])) { app in
                 try await app.openPanel()
-                try await app.waitFor("No agent found on this Mac")
+                try await app.waitFor("No agent settings found")
             }
         }
 

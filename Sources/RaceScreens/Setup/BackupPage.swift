@@ -17,9 +17,9 @@ struct BackupPage: View {
                     "Why", "We add only our own lines, and check first that they come out again exactly. If something "
                         + "still goes wrong, this file has your settings as they are now.")
                 BackupFact(
-                    "What is in it", "A copy of the settings files that we change when you connect or remove, and a "
-                        + "“Read me” that says step by step how to restore them. "
-                        + "These files can hold keys, so the backup gets a password.")
+                    "What is in it", "We copy each existing file below in full, including any keys. "
+                        + "We record which files are missing and include restore instructions.\n"
+                        + model.backupFiles)
                 BackupFact(
                     "Who can open it", "Only someone who has the password. We don’t keep it, so this app can’t open the "
                         + "backup without you. If you forget the password, nobody can open it.")

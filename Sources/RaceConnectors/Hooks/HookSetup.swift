@@ -189,7 +189,7 @@ public struct HookSetup: Sendable {
     }
 
     /// Removing also takes our approvals out of the other settings of Codex.
-    var filesToBackUp: [URL] {
+    public var filesToBackUp: [URL] {
         plan.service == .codex ? files.flatMap { [$0, CodexHookApproval.config(for: $0)] } : files
     }
 
