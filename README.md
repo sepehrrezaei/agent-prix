@@ -1,34 +1,49 @@
-# Agent Prix
+<div align="center">
 
-A Mac menu bar app that shows every running coding agent as a race car, and what is left on each subscription as fuel. It only watches the work you already do.
+# 🏁 Agent Prix
+
+**Watch your coding agents race in the Mac menu bar.**
+
+See who’s working, who needs you, and how much fuel you have left across Claude Code, Codex, and Antigravity.
+
+[**Download for Mac**](https://github.com/sepehrrezaei/agent-prix/releases/latest) · [Install guide](docs/installing.md) · [Run the demo](#run-the-demo)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/race-dark.gif">
-  <img src="docs/pictures/race-light.gif" width="380" alt="The panel of the demo race. A Codex car waits for an answer, two Claude Code cars and an Antigravity car drive. Below them is the fuel that is left for each service.">
+  <img src="docs/pictures/race-light.gif" width="400" alt="Codex waits for your reply while two Claude Code cars and one Antigravity car race. Fuel gauges show remaining usage for each service.">
 </picture>
 
-*The demo race, faster than in real life.*
+*Demo race, sped up. Each car is one session.*
 
-**Not finished yet:** the app was tested with recordings of real agents, but nobody has used it for a working day.
+macOS 14+ · Free · [MIT licensed](LICENSE) · No Agent Prix account
 
-## What it shows
+</div>
 
-- **A car for each agent.** The more minutes it worked today, the further ahead it is.
-- **What it is doing:** working, your turn, finished, out of fuel, no signal or parked. A car that waits for you goes to the top.
-- **Fuel for each subscription.** The bar shows what is left, and it turns red when that is low. You also see when it refuels.
-- **A notification** when an agent waits for you, or when fuel is low or empty. You choose which ones in Settings.
+## Which terminal needs you?
 
-A number that a service does not report shows as "Unknown". The app never guesses. A service that was never used on your Mac has no row.
+You sent Claude Code to fix a test, asked Codex to review a diff, and switched back to your editor. Ten minutes later, you find out Codex spent nine of them waiting for an answer.
 
-You can switch from the calm look to a painted race track in Settings:
+Agent Prix moves that car to the top and can send you a notification. You can stay in your editor until it’s your turn.
 
-<img src="docs/pictures/colourful.png" width="400" alt="The same demo race in the colourful look, with a sky, hills and a painted track.">
+- **Follow the race.** Cars drive while agents work. The farther a car travels, the more minutes that agent has worked today.
+- **Plan your next run.** Fuel gauges show remaining usage and reset times. Get a heads-up when a tank runs low. Missing numbers show up as “Unknown”.
+- **Pick your track.** Keep the quiet look or switch to the painted circuit in Settings.
 
-If you open Agent Prix mid-session, it checks once for your running command-line programs named `claude`, `codex` or `agy`, including versioned Claude Code installations. It reads no command arguments or environment variables for this check. Each visible, fully connected service it finds gets one stationary car marked “Activity unknown”. A background process can appear here too. Codex can keep a process running after its windows close, so its car may stay visible. The hint disappears when those processes exit or a session car appears. Only session events tell us what an agent is doing. Programs running under another name can be missed.
+<p align="center">
+  <img src="docs/pictures/colourful.png" width="400" alt="The colourful theme puts the cars on a painted track beneath rolling hills and a blue sky.">
+</p>
 
-## Try it without any agent
+## Get on the grid
 
-You need a Mac with macOS 14 or newer, and Xcode 26 or newer. In Terminal, run:
+1. Download the ZIP from the [latest release](https://github.com/sepehrrezaei/agent-prix/releases/latest), unzip it, and drag **Agent Prix** into **Applications**.
+2. Open it from Applications. The download isn’t notarized by Apple, so macOS will warn you. [Verify the download and follow the first-open instructions](docs/installing.md#download-the-app).
+3. Click the menu bar icon and choose **Connect my agents**. Review the proposed changes, then start a session. Codex will ask you to approve the hooks on its next launch.
+
+Already running an agent? **Activity unknown** means Agent Prix found a process. The car starts moving when the app receives a session event.
+
+## Run the demo
+
+Try a simulated race with no agent setup. Demo mode leaves your agents and their settings alone. You’ll need Xcode 26 or newer for the source commands below.
 
 ```bash
 git clone https://github.com/sepehrrezaei/agent-prix.git
@@ -36,27 +51,13 @@ cd agent-prix
 swift run RaceApp --demo --open-panel
 ```
 
-The first start takes a few minutes to build. A made-up race opens from the menu bar. It reads and changes nothing of your agents, and cannot connect them. For that, install the app. Press Control and C in Terminal to stop it. Add `--colourful` for the painted track.
+The first build can take a few minutes. Add `--colourful` for the painted track. Press **Control-C** to stop the demo.
 
-## Install
-
-There are two ways, and [the guide](docs/installing.md) has all steps.
-
-**Download it.** Take the zip file from the [latest release](https://github.com/sepehrrezaei/agent-prix/releases/latest) and drag the app to your Applications folder. Your Mac blocks it the first time, because Apple has not checked it. [The guide](docs/installing.md#download-the-app) says how to allow it.
-
-**Build it yourself,** with Xcode 26 or newer and without that warning:
-
-```bash
-git clone https://github.com/sepehrrezaei/agent-prix.git
-cd agent-prix
-./scripts/install.sh
-```
-
-If you have the code already, only the last line is needed. To update, run `git pull` and `./scripts/install.sh` again.
-
-Then choose "Connect my agents". You sign in nowhere: the app uses the agents on your Mac, with the accounts you already use there. An update keeps your settings and connections.
+To install from the same checkout, run `./scripts/install.sh`. [Build and update instructions](docs/installing.md).
 
 ## What works
+
+Agent Prix tracks sessions on this Mac. Terminal support has been tested with recordings. Desktop apps, editor integrations, and full-day use still need testing.
 
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
@@ -65,10 +66,13 @@ Then choose "Connect my agents". You sign in nowhere: the app uses the agents on
 | Cancelled | Only when its session ends too. Otherwise the car drives until it is quiet for ten minutes | Yes | **No**, the car drives until it is quiet for ten minutes |
 | Helpers (sub-agents) | Yes | Yes | Yes |
 | Limits | 5-hour and weekly, while Claude Code runs in a terminal | All that Codex reports | For each group of models |
-| In the terminal | Tested with recordings | Tested with recordings | Tested with recordings |
-| In desktop apps and editors | Not tested | Not tested | Not tested |
 
 Local models from Ollama, LM Studio and llama.cpp can be added in Settings. They have no fuel limit. This was not tested with a real model yet.
+
+<details>
+<summary>Startup detection and known limitations</summary>
+
+If you open Agent Prix mid-session, it checks once for your running command-line programs named `claude`, `codex` or `agy`, including versioned Claude Code installations. It reads no command arguments or environment variables for this check. Each visible, fully connected service it finds gets one stationary car marked “Activity unknown”. A background process can appear here too. Codex can keep a process running after its windows close, so its car may stay visible. The hint disappears when those processes exit or a session car appears. Only session events tell us what an agent is doing. Programs running under another name can be missed.
 
 ### What it cannot show
 
@@ -79,9 +83,24 @@ Local models from Ollama, LM Studio and llama.cpp can be added in Settings. They
 
 Which event means what is in [docs/recorded-events.md](docs/recorded-events.md).
 
+</details>
+
+## Privacy
+
+- Agent Prix has no account and sends no statistics. It stores settings and daily activity totals on this Mac.
+- It never looks for passwords or logins, and does not open the places where the agents keep them. To connect an agent, it reads that agent's settings file as a whole, with everything in it. It keeps no copy, and your own backup has a password.
+- The agents hand some conversation text to the helper with their news. The helper drops it at once: it is not saved, not shown and not passed on to the app. The app can display the session title and project folder. Notifications can show the folder name. Hide notification previews when sharing your screen and use the demo for screenshots.
+- For the limits of an agent that you connected, it asks the `codex` and `agy` commands on your Mac. They ask their own service, with your login. The status command for developers asks both when the app is closed, also if they are not connected.
+- It contacts a local model server only after you add it, and only at an address on this Mac.
+
 ## What it changes on your Mac
 
-Nothing, until you connect an agent. The window names the files first, and "See changes" shows the lines to add, hiding your own status line command. Before that, you can save a backup that only your password opens. Then the app adds its lines to:
+Before you connect, choose **See changes** to review the hooks. You can make an encrypted backup first. To disconnect, choose **Settings → Teams → Remove connections**.
+
+<details>
+<summary>Files, backups, manual setup, and removal</summary>
+
+The preview hides your own status line command. Agent Prix adds hooks to the following files.
 
 | Service | File |
 |---|---|
@@ -108,15 +127,14 @@ The app keeps its own files in two folders:
 
 **To remove everything:** choose "Remove connections" in Settings, quit the app, and delete it and these two folders.
 
-## Privacy
+</details>
 
-- Agent Prix has no account and sends no statistics. It stores settings and daily activity totals on this Mac.
-- It never looks for passwords or logins, and does not open the places where the agents keep them. To connect an agent, it reads that agent's settings file as a whole, with everything in it. It keeps no copy, and your own backup has a password.
-- The agents hand some conversation text to the helper with their news. The helper drops it at once: it is not saved, not shown and not passed on to the app. The app can display the session title and project folder. Notifications can show the folder name. Hide notification previews when sharing your screen and use the demo for screenshots.
-- For the limits of an agent that you connected, it asks the `codex` and `agy` commands on your Mac. They ask their own service, with your login. The status command for developers asks both when the app is closed, also if they are not connected.
-- It contacts a local model server only after you add it, and only at an address on this Mac.
+## Join the race
 
-## For developers
+[Publish a local job or build a connector](docs/connectors.md) to put your own tools on the track. If a car gets stuck, [tell us what happened](CONTRIBUTING.md). Please keep raw session logs out of public issues and [report security problems privately](SECURITY.md).
+
+<details>
+<summary>Developer commands and project layout</summary>
 
 Build everything and run the tests:
 
@@ -162,11 +180,7 @@ A name after `--demo` picks another situation: `nine-agents`, `every-state`, `ev
 
 The app's name is set only in `Sources/RaceCore/AppIdentity.swift`.
 
-## Contributing
-
-[Publish local jobs or write a Swift connector](docs/connectors.md) to add a service to the race.
-
-Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how, and what never to put into a public issue. Report a security problem privately, as [SECURITY.md](SECURITY.md) explains.
+</details>
 
 ## Credits and licence
 
