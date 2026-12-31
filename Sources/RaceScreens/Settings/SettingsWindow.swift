@@ -40,10 +40,14 @@ public final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     /// Opens the window on General, or brings it to the front.
-    public func show() {
+    public func show() { show(startingOn: .general) }
+
+    public func returnFromConnect() { show(startingOn: .teams) }
+
+    private func show(startingOn page: SettingsPage) {
         // A new one looks by itself.
         look()
-        let window = window ?? makeWindow()
+        let window = window ?? makeWindow(startingOn: page)
         self.window = window
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
@@ -55,7 +59,7 @@ public final class SettingsWindow: NSObject, NSWindowDelegate {
         Task { [model] in await model?.look() }
     }
 
-    func makeWindow() -> NSWindow {
+    func makeWindow(startingOn page: SettingsPage = .general) -> NSWindow {
         // The model keeps this, and not the window.
         let setups = setups
         let model = SetupModel(setups: setups(), backup: backup)
@@ -65,7 +69,7 @@ public final class SettingsWindow: NSObject, NSWindowDelegate {
         let view = SettingsView(
             settings: settings, setup: model,
             login: canOpenAtLogin ? LoginItemModel(.system) : nil, connect: connect,
-            notificationsAreOff: notificationsAreOff, localServers: localServers)
+            notificationsAreOff: notificationsAreOff, localServers: localServers, page: page)
             .environment(\.look, .calm)
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "\(AppIdentity.displayName) Settings"

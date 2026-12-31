@@ -94,6 +94,15 @@ final class SetupModel {
     }
 
     var page = Page.welcome
+    @ObservationIgnored var returnToSettings: (() -> Void)?
+
+    func backFromConnect() {
+        if let returnToSettings {
+            returnToSettings()
+        } else {
+            page = .welcome
+        }
+    }
     private(set) var rows: [Row]
     private(set) var isConnecting = false
 

@@ -32,7 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The two windows mention each other, so Swift needs their types.
     private lazy var settingsWindow: SettingsWindow = SettingsWindow(
         settings: settings, setups: Self.setups, backup: RaceConnectors.backup,
-        connect: { [weak self] in self?.setupWindow.showConnect(only: $0) },
+        connect: { [weak self] services in
+            self?.setupWindow.showConnect(only: services) { [weak self] in
+                self?.settingsWindow.returnFromConnect()
+            }
+        },
         onLook: { [weak self] in self?.lookForConnections() },
         notificationsAreOff: { [weak self] in await self?.notifier?.isSwitchedOff() ?? false },
         localServers: LocalServerInfo(

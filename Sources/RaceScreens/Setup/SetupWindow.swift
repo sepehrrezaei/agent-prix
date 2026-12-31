@@ -43,9 +43,15 @@ public final class SetupWindow: NSObject, NSWindowDelegate {
 
     /// For someone who knows the app already. With `services`, exactly these are
     /// switched on.
-    public func showConnect(only services: [ServiceID] = []) {
+    public func showConnect(only services: [ServiceID] = [], returnToSettings: (() -> Void)? = nil) {
         let wasOpen = isOpen
         show()
+        model?.returnToSettings = returnToSettings.map { showSettings in
+            { [weak self] in
+                self?.close()
+                showSettings()
+            }
+        }
         model?.page = .connect
         if !services.isEmpty { model?.choose(only: services) }
         // The page looks only when it appears. It can be there already, with what

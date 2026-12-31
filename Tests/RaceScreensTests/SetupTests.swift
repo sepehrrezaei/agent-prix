@@ -467,6 +467,24 @@ extension SetupModel {
         #expect(new.chosen.map(\.id) == [.claudeCode, .codex])
     }
 
+    @Test func backFromConnectReturnsToSettingsOnlyWhenOpenedThere() throws {
+        _ = NSApplication.shared
+        var events: [String] = []
+        let window = SetupWindow(
+            setups: [], backup: FakeBackup(), watchDemo: {}, onClose: { events.append("close") })
+        defer { window.close() }
+        window.show()
+        let model = try #require(window.model)
+        model.page = .connect
+        model.backFromConnect()
+        #expect(model.page == .welcome && window.isOpen && events.isEmpty)
+
+        window.showConnect(only: [.codex]) { events.append("settings") }
+        model.backFromConnect()
+        #expect(!window.isOpen)
+        #expect(events == ["close", "settings"])
+    }
+
     @Test func connectAgainAlsoWorksInAWindowThatWasOpen() async throws {
         _ = NSApplication.shared
         let claude = FakeSetup(.claudeCode, .notConnected), codex = FakeSetup(.codex, .connected)

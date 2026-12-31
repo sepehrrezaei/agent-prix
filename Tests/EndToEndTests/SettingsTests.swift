@@ -43,6 +43,11 @@ extension EndToEnd {
             let home = try FakeHome([.codex, .antigravity])
             try await withApp(home) { app in
                 try await app.openSettings("Teams")
+                try await app.pressButton("Connect Codex")
+                try await app.waitForChoice([.codex], of: [.codex, .antigravity])
+                try await app.pressButton("Back")
+                try await app.waitUntilGone("Connect your agents")
+                #expect(!app.shows("Watch your agents race"))
                 try await app.pressButton("Connect Antigravity")
                 try await app.waitForChoice([.antigravity], of: [.codex, .antigravity])
                 // Now the window is open already.
