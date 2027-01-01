@@ -41,8 +41,8 @@ if [ -n "$test_copy" ]; then
         -e 's/\(bundleIdentifier = ".*\)"/\1-download-test"/' "$identity"
     [ "$(grep -ci 'download.test"$' "$identity")" = 3 ] || fail "Cannot rename the test copy"
     connectors="$work/Sources/RaceConnectors/RaceConnectors.swift"
-    sed -i '' 's/ServiceID.agentServices.compactMap { HookSetup(service: $0) }/[]/' "$connectors"
-    if grep -q "HookSetup(" "$connectors" || ! grep -qx ' *\[\]' "$connectors"; then
+    sed -i '' 's/ServiceID.agentServices.compactMap { HookSetup(service: $0, environment: environment) }/[]/' "$connectors"
+    if grep -q "HookSetup(" "$connectors" || ! grep -qx ' *return \[\]' "$connectors"; then
         fail "The test copy could still connect agents"
     fi
 fi
