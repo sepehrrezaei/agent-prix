@@ -48,7 +48,8 @@ if [ -n "$test_copy" ]; then
 fi
 
 # Start ad hoc even if the developer uses SIGN_WITH for local installs.
-app="$work/$(env -u SIGN_WITH RELEASE=1 VERSION="$version" "$work/scripts/build-app.sh" | tee /dev/stderr | tail -1)"
+env -u SIGN_WITH RELEASE=1 VERSION="$version" "$work/scripts/build-app.sh" | tee "$work/build.log"
+app="$work/$(tail -1 "$work/build.log")"
 
 if grep -rqaF "$HOME/" "$app"; then fail "The app names your home folder."; fi
 

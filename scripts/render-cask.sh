@@ -12,7 +12,7 @@ cask "agent-prix" do
   desc "Menu bar race tracker for coding agents and usage limits"
   homepage "https://github.com/sepehrrezaei/agent-prix"
 
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Agent Prix.app"
 

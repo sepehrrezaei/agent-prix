@@ -1,29 +1,41 @@
 # Making a release
 
-For the person who publishes the app. [installing.md](installing.md) is for the people who use it.
+## One-time setup
 
-1. Work on `main`, and push everything, because the release points to that commit on GitHub. Choose a version such as 1.0.0. On your Mac, run:
+Use a Mac with Xcode 26 or newer. Install a Developer ID Application certificate with its private key through Xcode for your Apple Developer team. Its certificate name will be public. Check with `security find-identity -v -p codesigning`. Store the notarization credentials interactively in Keychain.
+
+```bash
+xcrun notarytool store-credentials agent-prix
+```
+
+Keep keys and passwords out of Git and shell history. Set `NOTARY_PROFILE` if you chose a different profile.
+
+## Ship the app
+
+1. Use a clean, pushed main checkout. Pick an unused version. Leave v1.0.0 intact. Replace the sample team ID below.
 
    ```bash
-   ./scripts/build-release.sh 1.0.0
+   APPLE_TEAM_ID=ABCDEFGHIJ ./scripts/build-release.sh 1.0.1
    ```
 
-   It makes the zip file and the text for the release page in `dist/`. It publishes nothing. The app runs on Macs with Apple and Intel processors.
-2. Write in the text what is new.
-3. Run the `gh release create` command that the script shows. It makes a draft that only you can see.
-4. Download the file from the draft in a browser, and follow [the guide](installing.md) with it. Then publish the draft on GitHub.
+2. Wait for success. The script signs both helpers and the universal app with hardened runtime and secure timestamps, submits a ZIP to Apple, staples the accepted ticket to the app, and repacks it. It verifies the extracted app with codesign, lipo, stapler and Gatekeeper. If rejected, inspect `xcrun notarytool log SUBMISSION_ID --keychain-profile agent-prix`. Never publish leftovers from a failed run.
+3. Edit the generated release notes, run the printed draft command, then download and test the draft on a clean Mac. Check the SHA-256, first launch, hook connections and upgrade from the previous version. Stop if Gatekeeper blocks launch.
+4. Publish the tested draft. Before announcing it, verify the hosted ZIP and cask below.
 
-The script stops when something is not committed or when the app names your home folder.
+## Homebrew tap
 
-**Never use your own certificate for a release.** `SIGN_WITH` is ignored for that reason. A free certificate shows your name or email address to everyone, and other Macs block the app just the same.
+Create the public GitHub repository `sepehrrezaei/homebrew-tap` once. Copy the generated `dist/Casks/agent-prix.rb` to `Casks/agent-prix.rb` there and commit and push it. The checksum covers the final stapled ZIP. Never point it at the original unnotarized release.
 
-## What the missing certificate means
+On a clean Mac without an existing copy, run the following.
 
-- **People get a warning for each version,** because their Mac allows only the exact copy that they opened.
-- **A Mac can treat an update as another app.** It recognises an app without a certificate only by its exact content. Something that people allowed before, such as notifications or opening at login, can then need their permission again. The app keeps nothing in the keychain, so no password question comes from this. The agents stay connected, because their hooks call a fixed place in the home folder.
-- **Homebrew's official list is not possible,** because it [requires Apple's check](https://docs.brew.sh/Acceptable-Casks).
+```bash
+brew tap sepehrrezaei/tap
+brew fetch --cask sepehrrezaei/tap/agent-prix
+brew install --cask sepehrrezaei/tap/agent-prix
+spctl --assess --type execute --verbose "/Applications/Agent Prix.app"
+```
 
-Apple's membership takes the warning away and costs 99 US dollars a year. The app is then signed with a "Developer ID Application" certificate and sent to Apple's check. That is the moment to add updates inside the app, with [Sparkle](https://sparkle-project.org/).
+Launch the app and check agent connections. Verify `brew upgrade --cask sepehrrezaei/tap/agent-prix` on subsequent releases. Only after a successful install, add the install command to the README and update the [install guide](installing.md) for the new version. Keep older download warnings scoped to v1.0.0.
 
 ## Try the download
 
